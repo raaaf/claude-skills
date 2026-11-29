@@ -63,7 +63,7 @@ a Chromium copy under this skill's own directory or the project's `node_modules`
 
 ## Layout
 
-Every portrait format (`ios-6.9`, `ios-ipad-13`, `play-phone`) renders the same fixed three-band grid, no
+Every portrait format (`ios-6.9`, `ios-ipad-13`, `play-phone`; `mac` below is the exception) renders the same fixed three-band grid, no
 panorama, no per-format layout branch:
 
 - **Text zone, 0-30% of the canvas height.** The headline/subline/pills block itself centers inside
@@ -95,6 +95,16 @@ panorama, no per-format layout branch:
   canvas (defaults 62% / 34%, whole screenshot visible). It renders only for scenes whose
   `formats` list includes it; an iPad-only scene (`"formats": ["ios-ipad-13-landscape"]`) needs
   `source_ipad` but no iPhone `source`. Add the format to the config's `formats` first.
+- **mac (2880x1800, optional)** is not the portrait grid: a compact text zone (headline and
+  subline, 4-22% of the height) above a frameless macOS window capture on the scene background,
+  no device frame. The window gets a 1 px hairline and a strong shadow so its edge reads on dark
+  and light backgrounds, sits roughly 1:1 (width 76.4% = a 2200 px capture) from 21% of the height
+  and is scaled down only if it would not fit above the bottom margin. Sources come from the
+  scene's `source_mac` (capture with `screencapture -o -l <windowid>`; the alpha in its corners is
+  flattened by the render, the output has none); a scene without `source_mac` is skipped for
+  `mac`; a `combo` scene renders front-only from `combo.front.source_mac`. `crop_top_px`,
+  `ios_color` and `native_status_bar` are ignored for `mac`. Add the format to the config's
+  `formats` first (`references/config-schema.md`, `references/store-specs.md` "Devices").
 - **play-feature (landscape, 1024x500)** is not part of this grid: logo + headline only (no
   subline, no device) in the left ~55-70% column, and optionally one device on the right (the
   hero's own front phone, Pixel-framed, sized off canvas height) when the hero scene is `combo`.

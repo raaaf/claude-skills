@@ -43,3 +43,59 @@ export const DEFAULT_OUTPUT_DIR = 'native/store-assets/generated';
 export function outputRoot(projectRoot, config) {
   return path.join(projectRoot, config.output_dir || DEFAULT_OUTPUT_DIR);
 }
+
+// Frameless formats show the source screenshot itself (no bezel). Each reads
+// its own source field from the scene (or from `combo.front` of a combo
+// scene, which renders front-only); `cropKey` is the optional top-crop field
+// (null: never cropped, a macOS window capture has no status bar to hide).
+export const FRAMELESS_FORMATS = {
+  'ios-ipad-13': { sourceKey: 'source_ipad', cropKey: 'crop_top_px_ipad' },
+  'ios-ipad-13-landscape': { sourceKey: 'source_ipad', cropKey: 'crop_top_px_ipad' },
+  mac: { sourceKey: 'source_mac', cropKey: null },
+};
+
+// Scene field that carries the source PNGs for a format.
+export function sourceKeyFor(formatId) {
+  return FRAMELESS_FORMATS[formatId]?.sourceKey ?? 'source';
+}
+
+// The part that supplies a frameless source: the scene itself, or a `combo`
+// scene's front part (frameless formats render only that one device).
+export function framelessPart(scene) {
+  return scene.layout === 'combo' ? scene.combo.front : scene;
+}
+
+// Format ids a scene renders in: its own `formats` list, else every
+// configured format, except `mac`, which a scene joins only when it has a
+// `source_mac` (a scene without one is simply skipped for mac).
+export function sceneFormats(scene, config) {
+  if (scene.formats !== undefined) return scene.formats;
+  const hasMacSource = Boolean(framelessPart(scene).source_mac);
+  return Object.keys(config.formats).filter((id) => id !== 'mac' || hasMacSource);
+}
+
+// Scenes rendered for one format, in output order, with their output file id.
+export function formatScenes(config, formatId) {
+  return config.scenes
+    .filter((scene) => sceneFormats(scene, config).includes(formatId))
+    .map((scene) => ({ scene, fileId: scene.id }));
+}
+
+// Per-format limits: store image cap, plus the exact store size where the
+// store accepts only one (Mac App Store: 2880x1800 is the one we ship).
+export const LIMITS = {
+  'ios-6.9': { maxCount: 10 },
+  'ios-ipad-13': { maxCount: 10 },
+  'ios-ipad-13-landscape': { maxCount: 10 },
+  mac: { maxCount: 10, size: { width: 2880, height: 1800 } },
+  'play-phone': { maxCount: 8 },
+  'play-feature': { maxCount: 1 },
+};
+
+// Problem string when a configured format's size differs from the store's
+// exact size for that format, else null.
+export function formatSizeProblem(formatId, format) {
+  const size = LIMITS[formatId]?.size;
+  if (!size || (format.width === size.width && format.height === size.height)) return null;
+  return `${formatId}: configured ${format.width}x${format.height}, store requires ${size.width}x${size.height}`;
+}

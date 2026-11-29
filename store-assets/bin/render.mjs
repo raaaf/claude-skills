@@ -20,7 +20,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { reviewedHash, parseArgs, fontFormat, pickIphoneColor, outputRoot } from './lib.mjs';
+import { reviewedHash, parseArgs, fontFormat, pickIphoneColor, outputRoot, FRAMELESS_FORMATS, sourceKeyFor, framelessPart, sceneFormats, formatScenes } from './lib.mjs';
 
 const SKILL_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const STORE_SPECS_PATH = path.join(SKILL_DIR, 'references', 'store-specs.md');
@@ -33,24 +33,23 @@ const STORE_SPECS_PATH = path.join(SKILL_DIR, 'references', 'store-specs.md');
 // overlay, rounded corners + shadow instead).
 // ios-ipad-13-landscape is the optional landscape iPad format: same frameless
 // device, its own Devices entry ("ipad-landscape") with landscape defaults.
+// mac (2880x1800) shows a frameless macOS window capture (`source_mac`): no
+// device frame, 1 px hairline + strong shadow ("mac" Devices entry).
 const DEVICE_BY_FORMAT = {
   'ios-6.9': 'iphone',
   'play-phone': 'android',
   'ios-ipad-13': 'ipad',
   'ios-ipad-13-landscape': 'ipad-landscape',
+  mac: 'mac',
 };
-const IPAD_FORMATS = ['ios-ipad-13', 'ios-ipad-13-landscape'];
+// Formats with the optional `width_pct` / `top_pct` device overrides.
+const IPAD_FORMATS = Object.keys(FRAMELESS_FORMATS);
 
 // Ranges for the optional iPad overrides (`format_options.<id>.width_pct` /
 // `top_pct`, scene `ipad_width_pct` / `ipad_top_pct`).
 const IPAD_WIDTH_PCT_RANGE = [40, 100];
 const IPAD_TOP_PCT_RANGE = [25, 60];
-
-// Format ids a scene renders in: its own `formats` list, else every
-// configured format (the default, so existing configs render unchanged).
-function sceneFormats(scene, config) {
-  return scene.formats ?? Object.keys(config.formats);
-}
+const MAC_TOP_PCT_RANGE = [10, 60]; // the mac window starts higher: its text zone is compact
 
 // iPhone bezel color by scene background (store-specs.md "Devices"), a
 // skill-level rule. A scene's own `ios_color` (single scene) or a combo
@@ -127,18 +126,13 @@ function loadConfig(projectRoot) {
   return config;
 }
 
-// The part that supplies a scene's iPad source: the scene itself, or a
-// `combo` scene's front part (the iPad renders only that one device).
-function ipadPart(scene) {
-  return scene.layout === 'combo' ? scene.combo.front : scene;
-}
-
-function scenePartSources(scene, { ipad = false } = {}) {
+function scenePartSources(scene, sourceKey = 'source') {
   // Every (locale, theme, path) a scene references, whether a `single`
   // scene's own `source` or a `combo` scene's `front`/`back` sources.
-  // `ipad`: the iPad-only `source_ipad` map instead (ios-ipad-13).
-  const sourceMaps = ipad
-    ? [ipadPart(scene).source_ipad]
+  // Another `sourceKey` (`source_ipad`, `source_mac`): that frameless map
+  // of the scene (or of a combo's front part) instead.
+  const sourceMaps = sourceKey !== 'source'
+    ? [framelessPart(scene)[sourceKey]]
     : scene.layout === 'combo' ? [scene.combo.front.source, scene.combo.back.source] : [scene.source];
   const entries = [];
   for (const sourceMap of sourceMaps) {
@@ -168,9 +162,9 @@ function preflight(projectRoot, config, devicesSpec) {
     }
   };
   for (const [formatId, opts] of Object.entries(config.format_options ?? {})) {
-    for (const [key, range] of [['width_pct', IPAD_WIDTH_PCT_RANGE], ['top_pct', IPAD_TOP_PCT_RANGE]]) {
+    for (const [key, range] of [['width_pct', IPAD_WIDTH_PCT_RANGE], ['top_pct', formatId === 'mac' ? MAC_TOP_PCT_RANGE : IPAD_TOP_PCT_RANGE]]) {
       if (!(key in (opts ?? {}))) continue;
-      if (!IPAD_FORMATS.includes(formatId)) problems.push(`format_options.${formatId}.${key} only applies to iPad formats`);
+      if (!IPAD_FORMATS.includes(formatId)) problems.push(`format_options.${formatId}.${key} only applies to frameless formats (iPad, mac)`);
       else checkRange(`format_options.${formatId}.${key}`, opts[key], range);
     }
   }
@@ -193,14 +187,14 @@ function preflight(projectRoot, config, devicesSpec) {
     process.exit(1);
   }
 
-  // Phone sources are needed by every format except the iPad ones, which
-  // read `source_ipad` instead. Checked per scene: a scene limited to iPad
-  // formats (scene `formats`) needs no phone `source`.
-  for (const { ipad, label } of [{ ipad: false, label: 'source' }, { ipad: true, label: 'source_ipad' }]) {
+  // Phone sources are needed by every format except the frameless ones, which
+  // read `source_ipad` / `source_mac` instead. Checked per scene: a scene
+  // limited to some formats (scene `formats`) needs only those sources.
+  for (const label of ['source', 'source_ipad', 'source_mac']) {
     for (const scene of config.scenes) {
-      const wanted = sceneFormats(scene, config).filter((id) => id in config.formats && IPAD_FORMATS.includes(id) === ipad);
+      const wanted = sceneFormats(scene, config).filter((id) => id in config.formats && sourceKeyFor(id) === label);
       if (wanted.length === 0) continue;
-      const parts = scenePartSources(scene, { ipad });
+      const parts = scenePartSources(scene, label);
       for (const locale of config.locales) {
         const forLocale = parts.filter((p) => p.locale === locale);
         if (forLocale.length === 0) {
@@ -313,14 +307,16 @@ function buildPhoneSpec({ projectRoot, devicesSpec, deviceKind, part, locale, io
   };
 }
 
-// Frameless device (no bezel): the source screenshot itself, cropped by an
-// optional `crop_top_px_ipad`, no status-bar overlay or sampled color.
-function buildFramelessSpec({ projectRoot, part, locale }) {
-  const byTheme = part.source_ipad[locale];
+// Frameless device (no bezel): the source screenshot itself, cropped by the
+// format's optional crop field (`crop_top_px_ipad`; none for mac), no
+// status-bar overlay or sampled color.
+function buildFramelessSpec({ projectRoot, part, locale, formatId }) {
+  const { sourceKey, cropKey } = FRAMELESS_FORMATS[formatId];
+  const byTheme = part[sourceKey][locale];
   const theme = byTheme.light ? 'light' : Object.keys(byTheme)[0];
   return {
     screenSrc: absFileUrl(path.join(projectRoot, byTheme[theme])),
-    cropTopPx: part.crop_top_px_ipad ?? 0,
+    cropTopPx: cropKey ? part[cropKey] ?? 0 : 0,
   };
 }
 
@@ -335,6 +331,8 @@ function deviceSpecParam(devicesSpec, deviceKind, overrides = {}) {
       topPct: overrides.topPct ?? spec.top_pct ?? 40,
       cornerRadiusPct: spec.corner_radius_pct,
       shadow: spec.shadow,
+      // mac window look (absent for iPad): hairline color, top margin math, text zone.
+      ...(spec.window && { window: true, hairline: spec.hairline, bottomMarginPct: spec.bottom_margin_pct }),
     });
   }
   return JSON.stringify({
@@ -451,12 +449,12 @@ async function renderOne({ projectRoot, config, devicesSpec, scene, format, loca
   const effectiveScene = { ...scene, background, foreground };
 
   const frameless = !!devicesSpec[deviceKind].frameless;
-  // Frameless (iPad) renders one device: a combo scene shows its front part only.
+  // Frameless (iPad, mac) renders one device: a combo scene shows its front part only.
   const params = { ...baseParams(projectRoot, config, format, effectiveScene, locale), layout: frameless ? 'single' : scene.layout || 'single', device: deviceKind };
   params.deviceSpec = deviceSpecParam(devicesSpec, deviceKind, framelessOverrides(config, format, scene));
 
   if (frameless) {
-    const shot = buildFramelessSpec({ projectRoot, part: ipadPart(scene), locale });
+    const shot = buildFramelessSpec({ projectRoot, part: framelessPart(scene), locale, formatId: format.id });
     Object.assign(params, { screenSrc: shot.screenSrc, cropTopPx: String(shot.cropTopPx) });
     return { sceneUrl: sceneUrlFor(params) };
   }
@@ -587,8 +585,7 @@ async function main() {
       }
       continue;
     }
-    for (const scene of scenes) {
-      if (!sceneFormats(scene, config).includes(formatId)) continue;
+    for (const { scene } of formatScenes({ ...config, scenes }, formatId)) {
       for (const locale of locales) {
         const { sceneUrl } = await renderOne({ projectRoot, config, devicesSpec, scene, format, locale, backgroundOverride });
         const out = await shootScene(sceneUrl, format, outDirFor(locale), scene.id, chromium);

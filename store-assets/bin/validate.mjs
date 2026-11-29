@@ -12,15 +12,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { reviewedHash, parseArgs, outputRoot } from './lib.mjs';
-
-const LIMITS = {
-  'ios-6.9': { maxCount: 10 },
-  'ios-ipad-13': { maxCount: 10 },
-  'ios-ipad-13-landscape': { maxCount: 10 },
-  'play-phone': { maxCount: 8 },
-  'play-feature': { maxCount: 1 },
-};
+import { reviewedHash, parseArgs, outputRoot, LIMITS, formatSizeProblem } from './lib.mjs';
 
 function sipsInfo(filePath) {
   const out = execFileSync('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', '-g', 'hasAlpha', '-g', 'space', filePath], {
@@ -56,6 +48,8 @@ function main() {
   const problems = [];
 
   for (const [formatId, format] of Object.entries(config.formats)) {
+    const sizeProblem = formatSizeProblem(formatId, format);
+    if (sizeProblem) problems.push(sizeProblem);
     for (const locale of config.locales) {
       const dir = path.join(generatedRoot, formatId, locale);
       if (!existsSync(dir)) {

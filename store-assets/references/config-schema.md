@@ -96,7 +96,8 @@ here). One config per project.
   follows the format, not the scene: `ios-6.9` always renders an iPhone screen, `play-phone` always
   an Android screen, `ios-ipad-13` a frameless iPad screenshot (`bin/render.mjs`'s
   `DEVICE_BY_FORMAT`), `ios-ipad-13-landscape` (2752x2064, optional) the same frameless iPad in a
-  landscape canvas, `play-feature` never shows a device.
+  landscape canvas, `mac` (2880x1800, the exact size `validate.mjs` requires) a frameless macOS window
+  capture with a 1 px hairline and a strong shadow, `play-feature` never shows a device.
 - `scenes[]` — one entry per screen in the store screenshot sequence.
   - `id` — stable scene id, also the output filename prefix (`<id>.jpg`).
   - `formats` (optional) — array of format ids the scene renders in, default: every format in the
@@ -139,6 +140,13 @@ here). One config per project.
     stretched onto the iPad canvas). On a `combo` scene it goes on `combo.front` instead: the iPad
     renders only the front part's `source_ipad` as one frameless device (the back part is
     ignored). `source` is then only needed if another format is configured.
+  - `source_mac.<locale>.<theme>` — the macOS window capture for format `mac` (same shape as
+    `source`; about 2200 px wide, a 1100x688 pt window at 2x, `screencapture -o -l <windowid>`;
+    the alpha in the transparent corners is fine, the render flattens it onto the background). A
+    scene without `source_mac` is simply not rendered for `mac` (default `formats`); a scene with
+    an explicit `formats` list naming `mac` but no `source_mac` fails pre-flight. On a `combo`
+    scene it goes on `combo.front` (front-only, like `source_ipad`). iOS-only scene fields
+    (`crop_top_px`, `ios_color`, `native_status_bar`, `crop_top_px_ipad`) are ignored for `mac`.
   - `ipad_width_pct` / `ipad_top_pct` (optional, scene) — per-scene iPad device width (40-100) and
     top edge (25-60), both in percent (canvas width / height); win over `format_options`.
   - `crop_top_px_ipad` (optional, scene or `combo.front`) — source pixels to hide from the top of
@@ -170,8 +178,10 @@ plus the project logo, since Play accepts exactly one Feature Graphic (`store-sp
 - `format_options.<format-id>` (top level) — `{ "edge": true, "headline_scale": 0.85, "width_pct": 92, "top_pct": 30 }`. `edge` draws a
   hairline (12% of the scene foreground) plus a soft shadow around the frameless iPad screenshot;
   `headline_scale` multiplies the headline font size (shrink-to-fit still applies); `width_pct` /
-  `top_pct` (iPad formats only) set the iPad device width (percent of canvas width, 40-100) and top
-  edge (percent of canvas height, 25-60), defaults in `store-specs.md` "Devices".
+  `top_pct` (iPad formats and `mac`) set the device width (percent of canvas width, 40-100) and top
+  edge (percent of canvas height, 25-60; `mac`: 10-60), defaults in `store-specs.md` "Devices".
+  `mac` always draws its hairline and shadow, `edge` is ignored there; a `mac` window taller than
+  the space below its top edge is scaled down to fit.
 - `device_dy_pct` (scene) — shifts the single phone device (not the frameless iPad) vertically by this percent of the canvas
   height (negative = up), e.g. to make the bottom crop fall between rows.
 - `combo.geometry` (combo scene) — `{ offset_x, offset_y, rotate_front, rotate_back }` overriding the

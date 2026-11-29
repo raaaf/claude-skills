@@ -90,6 +90,12 @@
       /* Optional per-scene icon (scene.icon, a single-color SVG) on a rounded
          tile, like an icon-badge (shape square) in a settings list: accent
          icon on an accent tint, sitting above the headline. */
+      /* mac: compact text zone (4%-22%) above the window capture, which
+         starts at top_pct (21%) and should sit 1:1 on the canvas. */
+      body.mac #hd {
+        top: calc(var(--h) * 0.04);
+        height: calc(var(--h) * 0.18);
+      }
       #icon {
         display: none;
         flex: none;
@@ -269,7 +275,9 @@
       document.documentElement.style.setProperty('--h', height + 'px');
       // Text basis: landscape iPad canvases size headline/subline off the
       // portrait-equivalent width (height * 0.75), everything else off --w.
-      if (width > height && !isLandscape) document.documentElement.style.setProperty('--tw', height * 0.75 + 'px');
+      const isMac = format === 'mac';
+      if (width > height && !isLandscape) document.documentElement.style.setProperty('--tw', height * (isMac ? 0.6 : 0.75) + 'px');
+      if (isMac) document.body.classList.add('mac');
       document.documentElement.style.setProperty('--hs', get('headlineScale', '1'));
       // Optional vertical device shift (% of canvas height), default 0.
       const deviceDy = (Number(get('deviceDy', 0)) / 100) * height;
@@ -552,18 +560,36 @@
         box.style.borderRadius = (boxW * deviceSpec.cornerRadiusPct) / 100 + 'px';
         box.style.overflow = 'hidden';
         box.style.boxShadow = deviceSpec.shadow;
-        if (get('edge', '') === '1') {
+        if (deviceSpec.window) {
+          // macOS window: 1 px hairline ring plus the (stronger) shadow; the
+          // capture's transparent corners show the scene background.
+          box.style.boxShadow = `0 0 0 1px ${deviceSpec.hairline}, ${deviceSpec.shadow}`;
+        } else if (get('edge', '') === '1') {
           // Optional device edge: 12% foreground hairline plus the soft shadow.
           const m = /^#?([0-9a-f]{6})$/i.exec(fg);
           const rgb = m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : [128, 128, 128];
           const hair = Math.max(2, Math.round(width * 0.0012));
           box.style.boxShadow = `0 0 0 ${hair}px rgba(${rgb.join(',')}, 0.12), 0 ${width * 0.012}px ${width * 0.04}px rgba(0, 0, 0, 0.22), ${deviceSpec.shadow}`;
         }
-        slot.style.top = height * (Number(deviceSpec.topPct ?? 40) / 100) + 'px';
+        const topPx = height * (Number(deviceSpec.topPct ?? 40) / 100);
+        slot.style.top = topPx + 'px';
         const shot = document.createElement('img');
         shot.src = get('screenSrc', '');
         shot.style.display = 'block';
         shot.style.width = '100%';
+        if (deviceSpec.window) {
+          // Scale the window down only if it would end below the bottom
+          // margin; otherwise it stays at its configured (1:1) width.
+          const fitWindow = () => {
+            const maxH = height - topPx - height * (deviceSpec.bottomMarginPct / 100);
+            const h = boxW * (shot.naturalHeight / shot.naturalWidth);
+            const w = h > maxH ? boxW * (maxH / h) : boxW;
+            box.style.width = w + 'px';
+            box.style.borderRadius = (w * deviceSpec.cornerRadiusPct) / 100 + 'px';
+          };
+          if (shot.complete && shot.naturalWidth) fitWindow();
+          else shot.addEventListener('load', fitWindow);
+        }
         const cropTopPx = Number(get('cropTopPx', 0));
         if (cropTopPx) {
           shot.addEventListener('load', () => {

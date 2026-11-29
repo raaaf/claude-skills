@@ -20,6 +20,16 @@ is older than 6 months (`SKILL.md` Ablauf, step 4).
 - Source (both iOS formats): https://developer.apple.com/help/app-store-connect/reference/screenshot-specifications/
   (verified 2026-10-07).
 
+## Mac App Store (App Store Connect)
+
+- Format id `mac`: 2880 x 1800 px, landscape (16:10), the largest accepted Mac size. JPEG or PNG,
+  no alpha channel, sRGB. Up to 10 screenshots per locale. `bin/validate.mjs` fails a config whose
+  `mac` size is anything but 2880 x 1800 (`bin/lib.mjs` `LIMITS`). Not rendered unless the project
+  lists it in `formats`. Device frame: none, a macOS window capture with hairline and shadow (see
+  "Devices", `mac`).
+- Source: https://developer.apple.com/help/app-store-connect/reference/screenshot-specifications/
+  (Mac section, not re-verified when `mac` was added 2026-11-29; re-check before the first upload).
+
 ## Google Play (Play Console)
 
 - Format id `play-phone`: 1440 x 2560 px, portrait phone screenshot. JPEG or 24-bit PNG, no alpha.
@@ -80,6 +90,16 @@ is older than 6 months (`SKILL.md` Ablauf, step 4).
     "width_pct": 62,
     "top_pct": 34,
     "shadow": "0 calc(var(--w) * 0.015) calc(var(--w) * 0.04) rgba(0, 0, 0, 0.3)"
+  },
+  "mac": {
+    "frameless": true,
+    "window": true,
+    "corner_radius_pct": 2.4,
+    "width_pct": 76.4,
+    "top_pct": 21,
+    "bottom_margin_pct": 1.3,
+    "hairline": "rgba(128, 128, 128, 0.55)",
+    "shadow": "0 calc(var(--w) * 0.012) calc(var(--w) * 0.03) rgba(0, 0, 0, 0.55), 0 calc(var(--w) * 0.003) calc(var(--w) * 0.007) rgba(0, 0, 0, 0.4)"
   }
 }
 ```
@@ -126,6 +146,19 @@ is older than 6 months (`SKILL.md` Ablauf, step 4).
   `width_pct` 62 and `top_pct` 34 keep the whole landscape screenshot inside the canvas below the
   text zone (0-30%). Headline and subline size off `height * 0.75` instead of the canvas width
   (the portrait-equivalent width), so the text zone stays the same size as on portrait iPad.
+
+- `mac` (`mac`) — a macOS window capture on the brand background, no device frame. Frameless like
+  the iPad, plus `window: true`: a 1 px `hairline` ring (mid-gray, readable on `#1C1917` and on
+  `#E7E5E4`) around the window and a stronger two-layer `shadow` than the iPad's, so the edge
+  stays visible on both. `width_pct` 76.4 puts a 2200 px wide capture (1100 x 688 pt window at 2x)
+  at 1:1 on the 2880 px canvas; `top_pct` 21 starts it below a compact text zone (4%-22% of the
+  height, headline/subline sized off `height * 0.6`); if the window would end lower than
+  `bottom_margin_pct` above the canvas bottom, it is scaled down to fit instead of running off.
+  `corner_radius_pct` 2.4 matches the macOS window corner (the capture's transparent corners show
+  the background). Source from the scene's `source_mac`. Capture the window with
+  `screencapture -o -l <windowid> out.png` (`-o`: no system shadow; the capture still carries
+  alpha in the corners). Alpha is flattened by the render itself: the capture is composited onto
+  the opaque background in the browser and the JPEG output has no alpha channel.
 
 ### iPad overrides
 
