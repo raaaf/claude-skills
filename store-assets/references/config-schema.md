@@ -190,8 +190,8 @@ plus the project logo, since Play accepts exactly one Feature Graphic (`store-sp
   becomes `02-hero.jpg`) so a filename sort, which is the upload order, matches. Without it,
   file ids are the scene ids, unchanged. Example: `"format_options": { "mac": { "scene_order":
   ["03-plan", "01-hero"] } }` makes the Mac set lead with `03-plan`.
-  `mac` always draws its hairline and shadow, `edge` is ignored there; a `mac` window taller than
-  the space below its top edge is scaled down to fit.
+  `mac` always draws its hairline and shadow, `edge` is ignored there; a `mac` window runs off the
+  canvas bottom (only its top corners are rounded).
 - `device_dy_pct` (scene) — shifts the single phone device (not the frameless iPad) vertically by this percent of the canvas
   height (negative = up), e.g. to make the bottom crop fall between rows.
 - `combo.geometry` (combo scene) — `{ offset_x, offset_y, rotate_front, rotate_back }` overriding the

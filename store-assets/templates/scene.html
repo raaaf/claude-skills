@@ -90,11 +90,13 @@
       /* Optional per-scene icon (scene.icon, a single-color SVG) on a rounded
          tile, like an icon-badge (shape square) in a settings list: accent
          icon on an accent tint, sitting above the headline. */
-      /* mac: compact text zone (4%-22%) above the window capture, which
-         starts at top_pct (21%) and should sit 1:1 on the canvas. */
+      /* mac: compact text zone (4%-20.1%), text bottom-aligned so the gap to
+         the window (top_pct, 30.4%) is the same ~10.4% of the height as the
+         iPad's text-to-device gap; the window runs off the canvas bottom. */
       body.mac #hd {
         top: calc(var(--h) * 0.04);
-        height: calc(var(--h) * 0.18);
+        height: calc(var(--h) * 0.161);
+        justify-content: flex-end;
       }
       #icon {
         display: none;
@@ -564,6 +566,8 @@
           // macOS window: 1 px hairline ring plus the (stronger) shadow; the
           // capture's transparent corners show the scene background.
           box.style.boxShadow = `0 0 0 1px ${deviceSpec.hairline}, ${deviceSpec.shadow}`;
+          // Runs off the canvas bottom like a phone: only the top corners are visible.
+          box.style.borderRadius = `${box.style.borderRadius} ${box.style.borderRadius} 0 0`;
         } else if (get('edge', '') === '1') {
           // Optional device edge: 12% foreground hairline plus the soft shadow.
           const m = /^#?([0-9a-f]{6})$/i.exec(fg);
@@ -577,19 +581,6 @@
         shot.src = get('screenSrc', '');
         shot.style.display = 'block';
         shot.style.width = '100%';
-        if (deviceSpec.window) {
-          // Scale the window down only if it would end below the bottom
-          // margin; otherwise it stays at its configured (1:1) width.
-          const fitWindow = () => {
-            const maxH = height - topPx - height * (deviceSpec.bottomMarginPct / 100);
-            const h = boxW * (shot.naturalHeight / shot.naturalWidth);
-            const w = h > maxH ? boxW * (maxH / h) : boxW;
-            box.style.width = w + 'px';
-            box.style.borderRadius = (w * deviceSpec.cornerRadiusPct) / 100 + 'px';
-          };
-          if (shot.complete && shot.naturalWidth) fitWindow();
-          else shot.addEventListener('load', fitWindow);
-        }
         const cropTopPx = Number(get('cropTopPx', 0));
         if (cropTopPx) {
           shot.addEventListener('load', () => {

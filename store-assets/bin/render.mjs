@@ -339,8 +339,8 @@ function deviceSpecParam(devicesSpec, deviceKind, overrides = {}) {
       topPct: overrides.topPct ?? spec.top_pct ?? 40,
       cornerRadiusPct: spec.corner_radius_pct,
       shadow: spec.shadow,
-      // mac window look (absent for iPad): hairline color, top margin math, text zone.
-      ...(spec.window && { window: true, hairline: spec.hairline, bottomMarginPct: spec.bottom_margin_pct }),
+      // mac window look (absent for iPad): hairline color, top-only rounded corners.
+      ...(spec.window && { window: true, hairline: spec.hairline }),
     });
   }
   return JSON.stringify({

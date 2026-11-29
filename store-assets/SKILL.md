@@ -96,10 +96,11 @@ panorama, no per-format layout branch:
   `formats` list includes it; an iPad-only scene (`"formats": ["ios-ipad-13-landscape"]`) needs
   `source_ipad` but no iPhone `source`. Add the format to the config's `formats` first.
 - **mac (2880x1800, optional)** is not the portrait grid: a compact text zone (headline and
-  subline, 4-22% of the height) above a frameless macOS window capture on the scene background,
+  subline, 4-20% of the height) above a frameless macOS window capture on the scene background,
   no device frame. The window gets a 1 px hairline and a strong shadow so its edge reads on dark
-  and light backgrounds, sits roughly 1:1 (width 76.4% = a 2200 px capture) from 21% of the height
-  and is scaled down only if it would not fit above the bottom margin. Sources come from the
+  and light backgrounds, sits roughly 1:1 (width 76.4% = a 2200 px capture) from 30.4% of the
+  height (the iPad's text-to-device gap) and runs off the canvas bottom like the phones: only its
+  top corners are visible, never scaled down. Sources come from the
   scene's `source_mac` (capture with `screencapture -o -l <windowid>`; the alpha in its corners is
   flattened by the render, the output has none); a scene without `source_mac` is skipped for
   `mac`; a `combo` scene renders front-only from `combo.front.source_mac`. `crop_top_px`,
