@@ -143,7 +143,10 @@ here). One config per project.
   - `source_mac.<locale>.<theme>` — the macOS window capture for format `mac` (same shape as
     `source`; about 2200 px wide, a 1100x688 pt window at 2x, `screencapture -o -l <windowid>`;
     the alpha in the transparent corners is fine, the render flattens it onto the background). A
-    scene without `source_mac` is simply not rendered for `mac` (default `formats`); a scene with
+    scene without `source_mac` is simply not rendered for `mac` (default `formats`); a mac-only
+    substitute scene has `source_mac` (on `combo.front` for a combo) but no `source` and no
+    `source_ipad`, and no `formats`: it renders for `mac` only, with its own `text` and
+    background (put it where you want it via `format_options.mac.scene_order`); a scene with
     an explicit `formats` list naming `mac` but no `source_mac` fails pre-flight. On a `combo`
     scene it goes on `combo.front` (front-only, like `source_ipad`). iOS-only scene fields
     (`crop_top_px`, `ios_color`, `native_status_bar`, `crop_top_px_ipad`) are ignored for `mac`.
@@ -180,6 +183,13 @@ plus the project logo, since Play accepts exactly one Feature Graphic (`store-sp
   `headline_scale` multiplies the headline font size (shrink-to-fit still applies); `width_pct` /
   `top_pct` (iPad formats and `mac`) set the device width (percent of canvas width, 40-100) and top
   edge (percent of canvas height, 25-60; `mac`: 10-60), defaults in `store-specs.md` "Devices".
+  `scene_order` (any format) — array of scene ids: those scenes come first, in that order, the
+  rest follow in `scenes[]` order; ids the format skips are ignored; every id must exist in
+  `scenes[]`, no duplicates (pre-flight). With a `scene_order` the output file id is renumbered to
+  `<NN>-<id without its numeric prefix>` (`03-plan` first becomes `01-plan.jpg`, `01-hero`
+  becomes `02-hero.jpg`) so a filename sort, which is the upload order, matches. Without it,
+  file ids are the scene ids, unchanged. Example: `"format_options": { "mac": { "scene_order":
+  ["03-plan", "01-hero"] } }` makes the Mac set lead with `03-plan`.
   `mac` always draws its hairline and shadow, `edge` is ignored there; a `mac` window taller than
   the space below its top edge is scaled down to fit.
 - `device_dy_pct` (scene) — shifts the single phone device (not the frameless iPad) vertically by this percent of the canvas

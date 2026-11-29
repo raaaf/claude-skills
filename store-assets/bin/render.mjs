@@ -168,6 +168,14 @@ function preflight(projectRoot, config, devicesSpec) {
       else checkRange(`format_options.${formatId}.${key}`, opts[key], range);
     }
   }
+  for (const [formatId, opts] of Object.entries(config.format_options ?? {})) {
+    if (opts?.scene_order === undefined) continue;
+    const ids = config.scenes.map((s) => s.id);
+    const order = opts.scene_order;
+    if (!Array.isArray(order) || order.some((id) => !ids.includes(id)) || new Set(order).size !== order.length) {
+      problems.push(`format_options.${formatId}.scene_order must be an array of distinct scene ids from scenes[]`);
+    }
+  }
   for (const scene of config.scenes) {
     for (const [key, range] of [['ipad_width_pct', IPAD_WIDTH_PCT_RANGE], ['ipad_top_pct', IPAD_TOP_PCT_RANGE]]) {
       if (key in scene) checkRange(`${scene.id}.${key}`, scene[key], range);
@@ -562,8 +570,7 @@ async function main() {
   const devicesSpec = loadDevicesSpec();
   preflight(projectRoot, config, devicesSpec);
 
-  const scenes = args.scene ? config.scenes.filter((s) => s.id === args.scene) : config.scenes;
-  if (args.scene && scenes.length === 0) fail(`unknown scene: ${args.scene}`);
+  if (args.scene && !config.scenes.some((s) => s.id === args.scene)) fail(`unknown scene: ${args.scene}`);
   const formatIds = args.format ? [args.format] : Object.keys(config.formats);
   const locales = args.locale ? [args.locale] : config.locales;
   const backgroundOverride = args.background || null;
@@ -585,10 +592,11 @@ async function main() {
       }
       continue;
     }
-    for (const { scene } of formatScenes({ ...config, scenes }, formatId)) {
+    for (const { scene, fileId } of formatScenes(config, formatId)) {
+      if (args.scene && scene.id !== args.scene) continue;
       for (const locale of locales) {
         const { sceneUrl } = await renderOne({ projectRoot, config, devicesSpec, scene, format, locale, backgroundOverride });
-        const out = await shootScene(sceneUrl, format, outDirFor(locale), scene.id, chromium);
+        const out = await shootScene(sceneUrl, format, outDirFor(locale), fileId, chromium);
         console.log(`WROTE ${out}`);
         written.push(out);
       }

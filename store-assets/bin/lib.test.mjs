@@ -51,10 +51,41 @@ test('explicit scene formats win over the source_mac default', () => {
 });
 
 test('combo scene renders front-only for mac: source_mac comes from combo.front', () => {
-  const front = { source_mac: { de: {} } };
+  const front = { source: { de: {} }, source_mac: { de: {} } };
   const scene = { id: 'h', layout: 'combo', combo: { front, back: {} } };
   assert.equal(framelessPart(scene), front);
   assert.deepEqual(sceneFormats(scene, cfg([scene])), ['ios-6.9', 'ios-ipad-13', 'mac']);
-  const noMac = { id: 'h', layout: 'combo', combo: { front: {}, back: { source_mac: {} } } };
+  const noMac = { id: 'h', layout: 'combo', combo: { front: { source: {} }, back: { source_mac: {} } } };
   assert.ok(!sceneFormats(noMac, cfg([noMac])).includes('mac'));
+});
+
+test('mac-only substitute scene (only source_mac) renders for mac alone', () => {
+  const config = cfg([{ id: 'm', source_mac: {} }, { id: 'p', source: {} }]);
+  assert.deepEqual(sceneFormats(config.scenes[0], config), ['mac']);
+  assert.deepEqual(formatScenes(config, 'ios-6.9').map((e) => e.scene.id), ['p']);
+  assert.deepEqual(formatScenes(config, 'mac').map((e) => e.scene.id), ['m']);
+});
+
+test('scene_order leads with the listed scenes and renumbers file ids; other formats keep config order', () => {
+  const config = {
+    ...cfg([
+      { id: '01-hero', source: {}, source_mac: {} },
+      { id: '02-list', source: {}, source_mac: {} },
+      { id: '03-plan', source: {}, source_mac: {} },
+    ]),
+    format_options: { mac: { scene_order: ['03-plan', '01-hero'] } },
+  };
+  assert.deepEqual(
+    formatScenes(config, 'mac').map((e) => [e.scene.id, e.fileId]),
+    [['03-plan', '01-plan'], ['01-hero', '02-hero'], ['02-list', '03-list']],
+  );
+  assert.deepEqual(formatScenes(config, 'ios-6.9').map((e) => e.fileId), ['01-hero', '02-list', '03-plan']);
+});
+
+test('scene_order ignores scenes the format skips', () => {
+  const config = {
+    ...cfg([{ id: 'a', source: {}, source_mac: {} }, { id: 'b', source: {} }]),
+    format_options: { mac: { scene_order: ['b', 'a'] } },
+  };
+  assert.deepEqual(formatScenes(config, 'mac').map((e) => e.fileId), ['01-a']);
 });

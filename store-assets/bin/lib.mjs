@@ -67,18 +67,33 @@ export function framelessPart(scene) {
 
 // Format ids a scene renders in: its own `formats` list, else every
 // configured format, except `mac`, which a scene joins only when it has a
-// `source_mac` (a scene without one is simply skipped for mac).
+// `source_mac` (a scene without one is simply skipped for mac). A mac-only
+// substitute scene (`source_mac` but no phone `source` and no `source_ipad`)
+// renders for `mac` alone.
 export function sceneFormats(scene, config) {
   if (scene.formats !== undefined) return scene.formats;
-  const hasMacSource = Boolean(framelessPart(scene).source_mac);
+  const part = framelessPart(scene);
+  const hasMacSource = Boolean(part.source_mac);
+  const hasPhoneSource = scene.layout === 'combo' ? Boolean(part.source || scene.combo.back?.source) : Boolean(scene.source);
+  if (hasMacSource && !hasPhoneSource && !part.source_ipad) return ['mac'].filter((id) => id in config.formats);
   return Object.keys(config.formats).filter((id) => id !== 'mac' || hasMacSource);
 }
 
 // Scenes rendered for one format, in output order, with their output file id.
+// `format_options.<format>.scene_order` (scene ids) lists scenes first, in
+// that order; the rest follow in config order; ids the format skips are
+// ignored. With an order, the file id is renumbered (`<NN>-<id without its own
+// numeric prefix>`) so a filename sort matches the order.
 export function formatScenes(config, formatId) {
-  return config.scenes
-    .filter((scene) => sceneFormats(scene, config).includes(formatId))
-    .map((scene) => ({ scene, fileId: scene.id }));
+  const eligible = config.scenes.filter((scene) => sceneFormats(scene, config).includes(formatId));
+  const order = config.format_options?.[formatId]?.scene_order;
+  if (!order) return eligible.map((scene) => ({ scene, fileId: scene.id }));
+  const listed = order.map((id) => eligible.find((s) => s.id === id)).filter(Boolean);
+  const ordered = [...listed, ...eligible.filter((s) => !listed.includes(s))];
+  return ordered.map((scene, i) => ({
+    scene,
+    fileId: `${String(i + 1).padStart(2, '0')}-${scene.id.replace(/^\d+-/, '')}`,
+  }));
 }
 
 // Per-format limits: store image cap, plus the exact store size where the

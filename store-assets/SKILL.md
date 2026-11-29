@@ -103,7 +103,11 @@ panorama, no per-format layout branch:
   scene's `source_mac` (capture with `screencapture -o -l <windowid>`; the alpha in its corners is
   flattened by the render, the output has none); a scene without `source_mac` is skipped for
   `mac`; a `combo` scene renders front-only from `combo.front.source_mac`. `crop_top_px`,
-  `ios_color` and `native_status_bar` are ignored for `mac`. Add the format to the config's
+  `ios_color` and `native_status_bar` are ignored for `mac`. A scene with only `source_mac` (no
+  phone `source`, no `source_ipad`) is a mac-only substitute and renders for `mac` alone.
+  `format_options.<format>.scene_order` (scene ids) reorders one format's set, e.g. to lead the
+  Mac set with a different scene; the output files are then renumbered `<NN>-<id>.jpg` so the
+  filename order is the upload order. Add the format to the config's
   `formats` first (`references/config-schema.md`, `references/store-specs.md` "Devices").
 - **play-feature (landscape, 1024x500)** is not part of this grid: logo + headline only (no
   subline, no device) in the left ~55-70% column, and optionally one device on the right (the

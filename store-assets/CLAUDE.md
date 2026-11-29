@@ -49,7 +49,7 @@ pre-flight fails with the missing path before any render if the cache is not the
   are validated in `render.mjs`'s pre-flight; defaults keep existing projects' output unchanged.
 - **`mac` is frameless too** (`FRAMELESS_FORMATS` in `bin/lib.mjs`: format -> source field and
   crop field). Scene selection per format (`sceneFormats`/`formatScenes`) and the exact-size limit
-  (`LIMITS`, `formatSizeProblem`) live in `lib.mjs` and are unit-tested; the window look
+  (`LIMITS`, `formatSizeProblem`) live in `lib.mjs` and are unit-tested; per-format `scene_order` renumbers the output file id there; the window look
   (`window: true`, hairline, fit-to-bottom, compact text zone) is read from the `mac` Devices
   entry by `scene.html`'s frameless branch.
 - **Milestone B (video, `templates/preview.html` + `bin/render-video.mjs`) is not built.** Nothing
