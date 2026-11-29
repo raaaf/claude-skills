@@ -87,17 +87,18 @@
         align-items: center;
         justify-content: center;
       }
+      /* mac: compact text zone (4%-21.4%), text bottom-aligned so the space
+         above the headline equals the gap below the subline (text centred
+         between the canvas top and the window at top_pct 30.4%); the window
+         runs off the canvas bottom. */
+      body.mac #hd {
+        top: calc(var(--h) * 0.04);
+        height: calc(var(--h) * 0.174);
+        justify-content: flex-end;
+      }
       /* Optional per-scene icon (scene.icon, a single-color SVG) on a rounded
          tile, like an icon-badge (shape square) in a settings list: accent
          icon on an accent tint, sitting above the headline. */
-      /* mac: compact text zone (4%-20.1%), text bottom-aligned so the gap to
-         the window (top_pct, 30.4%) is the same ~10.4% of the height as the
-         iPad's text-to-device gap; the window runs off the canvas bottom. */
-      body.mac #hd {
-        top: calc(var(--h) * 0.04);
-        height: calc(var(--h) * 0.161);
-        justify-content: flex-end;
-      }
       #icon {
         display: none;
         flex: none;

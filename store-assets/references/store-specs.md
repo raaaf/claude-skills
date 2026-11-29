@@ -150,10 +150,10 @@ is older than 6 months (`SKILL.md` Ablauf, step 4).
   the iPad, plus `window: true`: a 1 px `hairline` ring (mid-gray, readable on `#1C1917` and on
   `#E7E5E4`) around the window and a stronger two-layer `shadow` than the iPad's, so the edge
   stays visible on both. `width_pct` 76.4 puts a 2200 px wide capture (1100 x 688 pt window at 2x)
-  at 1:1 on the 2880 px canvas; `top_pct` 30.4 starts it below a compact text zone (4%-20.1% of the
-  height, text bottom-aligned, headline/subline sized off `height * 0.6`), leaving the same
-  text-to-device gap as the iPad (about 10.4% of the canvas height, measured on a `ios-ipad-13`
-  render). The window runs off the canvas bottom like the phone and iPad devices, so only its
+  at 1:1 on the 2880 px canvas; `top_pct` 30.4 starts it below a compact text zone (4%-21.4% of the
+  height, text bottom-aligned, headline/subline sized off `height * 0.6`), centring the text
+  between the canvas top and the window (equal space above the headline and below the subline,
+  about 9.2% of the canvas height each, close to the iPad's 10.4% text-to-device gap). The window runs off the canvas bottom like the phone and iPad devices, so only its
   top-left and top-right corners (and the hairline/shadow on the top and sides) are visible; it
   is never scaled down.
   `corner_radius_pct` 2.4 matches the macOS window corner (the capture's transparent corners show
