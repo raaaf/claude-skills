@@ -66,7 +66,7 @@
 #   orch_unaudited_clear    removes the recorded base (called once /audit has covered it)
 #   orch_sensitive_paths <changed>   prints the non-test changed paths on an auth/payment/privacy surface (feeds the sensitive-path checklist agent of /audit Phase 2)
 #   orch_usage_start         saves AUDIT_USAGE_T0 (epoch) to the state; call right after orch_progress_claim (the claim clears the state)
-#   orch_usage_report        prints `AUDIT_COST_USD=<x.xx> AUDIT_COST_WEEK_PCT=<y.y> WEEK_USD=<z> WEEK_PCT_EST=<w>` (n/a per value on error, never fails; cost and week each run under their own ORCH_USAGE_TIMEOUT, concurrently) and saves AUDIT_COST_USD to the state: this session plus *audit-review* sessions since T0, and the week since the last reset in ~/.claude/usage-limits.conf
+#   orch_usage_report        prints `AUDIT_COST_USD=<x.xx> AUDIT_COST_WEEK_PCT=<y.y> WEEK_USD=<z> WEEK_PCT_EST=<w>` (n/a per value on error, never fails; cost and week each run under their own ORCH_USAGE_TIMEOUT, concurrently; the week sum is read from ~/.local/state/claude/usage-week.cache and refreshed by a detached background job when older than ORCH_USAGE_CACHE_TTL, default 900 s, so the first report of a week prints n/a) and saves AUDIT_COST_USD to the state: this session plus *audit-review* sessions since T0, and the week since the last reset in ~/.claude/usage-limits.conf
 #   orch_review_worktree_create <base_ref> [files]   temporary detached worktree at base_ref with the audit scope (base_ref..working tree, untracked files as intent-to-add) applied as UNCOMMITTED changes; prints its path (for the built-in /code-review)
 #   orch_review_worktree_remove <path>   removes that worktree (also after a failed review)
 #
@@ -521,24 +521,81 @@ orch__usage_conf() {
   case "$WEEK_BUDGET_USD" in ''|*[!0-9.]*) WEEK_BUDGET_USD=2600 ;; esac
 }
 
-# orch__usage_compute cost|week: prints one value (USD, or n/a). Cost and week run as separate calls so
-# each gets its own timeout: the week sum (run-cost.sh --window, 28 s+ over 17 GB) must not kill the cost.
-orch__usage_compute() (
-  local mode="$1" root="$HOME/.claude/projects" now t0 rc cost="n/a" week="n/a" d f usd n
-  local WEEK_RESET_DOW WEEK_RESET_HOUR WEEK_RESET_TZ WEEK_BUDGET_USD
+# Path of run-cost.sh (ORCH_USAGE_RC overrides, for tests)
+orch__usage_rc() {
+  [ -n "${AUDIT_BIN:-}" ] || orch_resolve_audit_root >/dev/null 2>&1 || true
+  printf '%s' "${ORCH_USAGE_RC:-${AUDIT_BIN:-}/run-cost.sh}"
+}
+
+# orch__bounded <secs> <cmd...>: runs the command under gtimeout/timeout, else a perl alarm
+orch__bounded() {
+  local secs="$1"
+  shift
+  if command -v gtimeout >/dev/null 2>&1; then gtimeout "$secs" "$@"
+  elif command -v timeout >/dev/null 2>&1; then timeout "$secs" "$@"
+  else perl -e 'alarm shift; exec @ARGV' "$secs" "$@"
+  fi
+}
+
+# Week-sum cache file: one line `<reset_epoch> <computed_epoch> <usd>`
+orch__usage_cache_file() { printf '%s' "${ORCH_USAGE_CACHE:-$HOME/.local/state/claude/usage-week.cache}"; }
+
+# orch__usage_week_cache: prints `<usd|n/a> <fresh|stale>`. usd is only set when the cache belongs to the
+# current week; fresh means it is also younger than ORCH_USAGE_CACHE_TTL seconds (default 900).
+orch__usage_week_cache() (
+  local WEEK_RESET_DOW WEEK_RESET_HOUR WEEK_RESET_TZ WEEK_BUDGET_USD now f r c u
+  local ttl="${ORCH_USAGE_CACHE_TTL:-900}"
+  case "$ttl" in ''|*[!0-9]*) ttl=900 ;; esac
+  orch__usage_conf
+  now=$(date +%s)
+  f=$(orch__week_reset_epoch "$now" "$WEEK_RESET_DOW" "$WEEK_RESET_HOUR" "$WEEK_RESET_TZ") || { echo "n/a stale"; return 0; }
+  r="" c="" u=""
+  [ -r "$(orch__usage_cache_file)" ] && { read -r r c u < "$(orch__usage_cache_file)" || true; }
+  case "$c" in ''|*[!0-9]*) c=0 ;; esac
+  case "$u" in ''|*[!0-9.]*|.|*.*.*) echo "n/a stale"; return 0 ;; esac
+  [ "$r" = "$f" ] || { echo "n/a stale"; return 0; }
+  if [ $(( now - c )) -le "$ttl" ]; then echo "$u fresh"; else echo "$u stale"; fi
+)
+
+# Runs the window sum without the short timeout (bounded by 300 s) and writes the cache atomically.
+# One refresh at a time: the lock directory next to the cache, a lock older than 10 minutes is stale.
+orch__usage_week_refresh() (
+  local WEEK_RESET_DOW WEEK_RESET_HOUR WEEK_RESET_TZ WEEK_BUDGET_USD f usd rc tmpf
+  local cache lock
+  cache=$(orch__usage_cache_file)
+  lock="$cache.lock"
+  mkdir -p "$(dirname "$cache")" 2>/dev/null || return 0
+  if ! mkdir "$lock" 2>/dev/null; then
+    [ -n "$(find "$lock" -maxdepth 0 -mmin +10 2>/dev/null)" ] || return 0
+    rmdir "$lock" 2>/dev/null
+    mkdir "$lock" 2>/dev/null || return 0
+  fi
+  trap 'rmdir "$lock" 2>/dev/null' EXIT
   export LC_NUMERIC=C
   orch__usage_conf
-  [ -n "${AUDIT_BIN:-}" ] || orch_resolve_audit_root || true
-  rc="${ORCH_USAGE_RC:-${AUDIT_BIN:-}/run-cost.sh}"
-  now=$(date +%s)
+  rc=$(orch__usage_rc)
+  [ -f "$rc" ] || return 0
+  f=$(orch__week_reset_epoch "$(date +%s)" "$WEEK_RESET_DOW" "$WEEK_RESET_HOUR" "$WEEK_RESET_TZ") || return 0
+  usd=$(orch__bounded 300 bash "$rc" --window "$HOME/.claude/projects" "$f" 2>/dev/null | sed -n 's/^WINDOW .* usd=\([0-9.]*\).*/\1/p')
+  case "$usd" in ''|*[!0-9.]*|.|*.*.*) return 0 ;; esac
+  tmpf=$(mktemp "$cache.XXXXXX") || return 0
+  printf '%s %s %s\n' "$f" "$(date +%s)" "$usd" > "$tmpf" && mv "$tmpf" "$cache" || rm -f "$tmpf"
+  return 0
+)
+
+# orch__usage_compute cost|week: prints one value (USD, or n/a). Cost and week run as separate calls so
+# each gets its own timeout. The week part only reads the cache: the window sum (run-cost.sh --window,
+# 28 to 45 s over 17 GB) is refreshed in the background by orch_usage_report, never under the timeout.
+orch__usage_compute() (
+  local mode="$1" root="$HOME/.claude/projects" now t0 rc cost="n/a" d f usd n wk
+  export LC_NUMERIC=C
   if [ "$mode" = week ]; then
-    if [ -f "$rc" ]; then
-      f=$(orch__week_reset_epoch "$now" "$WEEK_RESET_DOW" "$WEEK_RESET_HOUR" "$WEEK_RESET_TZ") &&
-        usd=$(bash "$rc" --window "$root" "$f" 2>/dev/null | sed -n 's/^WINDOW .* usd=\([0-9.]*\).*/\1/p') && [ -n "$usd" ] && week="$usd"
-    fi
-    printf '%s\n' "$week"
+    wk=$(orch__usage_week_cache)
+    printf '%s\n' "${wk%% *}"
     return 0
   fi
+  rc=$(orch__usage_rc)
+  now=$(date +%s)
   orch_state_load
   t0="${AUDIT_USAGE_T0:-}"
   if [ -f "$rc" ] && [ -n "$t0" ]; then
@@ -577,22 +634,15 @@ orch__usage_format() (
 
 orch_usage_report() {
   # Always computed in bash: the Bash tool runs zsh, where an unmatched glob ("$root"/*audit-review*) aborts.
-  local lib="${AUDIT_BIN:-}/lib-orchestrator.sh" tmp cost="n/a" week="n/a" v val pids=""
+  local lib="${AUDIT_BIN:-}/lib-orchestrator.sh" tmp cost="n/a" week="n/a" v val pids="" wk
   [ -f "$lib" ] || { orch_resolve_audit_root >/dev/null 2>&1 || true; lib="${AUDIT_BIN:-}/lib-orchestrator.sh"; }
   # Bounded (ORCH_USAGE_TIMEOUT, default 20 s) per part, both parts concurrently: a slow transcript scan
   # must print n/a for that value only, never block Phase 5 and never take the other value down with it.
-  local tmo="${ORCH_USAGE_TIMEOUT:-20}" tcmd=""
-  command -v gtimeout >/dev/null 2>&1 && tcmd=gtimeout
-  [ -z "$tcmd" ] && command -v timeout >/dev/null 2>&1 && tcmd=timeout
+  local tmo="${ORCH_USAGE_TIMEOUT:-20}"
   if [ -f "$lib" ] && tmp=$(mktemp -d 2>/dev/null); then
     for v in cost week; do
-      if [ -n "$tcmd" ]; then
-        ORCH_USAGE_LIB="$lib" "$tcmd" "$tmo" bash -c '. "$ORCH_USAGE_LIB"; orch__usage_compute "$1"' _ "$v" >"$tmp/$v" 2>/dev/null &
-        pids="$pids $!"
-      else
-        ORCH_USAGE_LIB="$lib" perl -e 'alarm shift; exec @ARGV' "$tmo" bash -c '. "$ORCH_USAGE_LIB"; orch__usage_compute "$1"' _ "$v" >"$tmp/$v" 2>/dev/null &
-        pids="$pids $!"
-      fi
+      ORCH_USAGE_LIB="$lib" orch__bounded "$tmo" bash -c '. "$ORCH_USAGE_LIB"; orch__usage_compute "$1"' _ "$v" >"$tmp/$v" 2>/dev/null &
+      pids="$pids $!"
     done
     for v in $(printf '%s' "$pids"); do wait "$v" 2>/dev/null || true; done   # only these two jobs, never the caller's own
     for v in cost week; do
@@ -601,6 +651,12 @@ orch_usage_report() {
       [ "$v" = cost ] && cost="$val" || week="$val"
     done
     rm -rf "$tmp"
+    # Week cache missing, from an older week or older than the TTL: one detached refresh, not waited for.
+    # Its stdio is /dev/null so a $(orch_usage_report) capture returns at once.
+    wk=$(ORCH_USAGE_LIB="$lib" bash -c '. "$ORCH_USAGE_LIB"; orch__usage_week_cache' 2>/dev/null) || wk=""
+    if [ "${wk##* }" != fresh ]; then
+      ORCH_USAGE_LIB="$lib" nohup bash -c '. "$ORCH_USAGE_LIB"; orch__usage_week_refresh' >/dev/null 2>&1 </dev/null &
+    fi
   fi
   AUDIT_COST_USD="$cost"
   orch_state_save AUDIT_COST_USD
