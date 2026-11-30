@@ -195,8 +195,24 @@ plus the project logo, since Play accepts exactly one Feature Graphic (`store-sp
   canvas bottom (only its top corners are rounded).
 - `device_dy_pct` (scene) — shifts the single phone device (not the frameless iPad) vertically by this percent of the canvas
   height (negative = up), e.g. to make the bottom crop fall between rows.
-- `combo.geometry` (combo scene) — `{ offset_x, offset_y, rotate_front, rotate_back }` overriding the
-  back phone's offset (device widths/heights) and the rotations.
+- `combo.geometry` (combo scene) — `{ offset_x, offset_y, rotate_front, rotate_back, zone_top_pct, margin_pct }`
+  overriding the back phone's offset (device widths/heights), the rotations, the pair's top edge
+  (percent of canvas height, default 36) and the side margin the pair is fitted into (percent of
+  canvas width, default 5; negative lets the pair run off both sides, larger and cropped).
+- `props.<format-id>` (scene) — cut-out PNGs (ingredients, utensils) placed around the device:
+  `[{ src, x_pct, y_pct, w_pct, rotate, layer, blur_pct, brightness, saturate, shadow, opacity }]`.
+  `src` is project-relative; `x_pct`/`y_pct` are the center (percent of canvas width/height),
+  `w_pct` the width (percent of canvas width), `rotate` in degrees. `layer` `"front"` draws above
+  the devices, anything else behind. `blur_pct` (percent of canvas width) fakes depth of field,
+  `brightness`/`saturate` set exposure, `shadow` scales the two-layer drop shadow (contact plus
+  ambient; `0` = none). Pre-flight fails on a missing `src`; the render fails when a prop's
+  rotated rectangle comes within 1.5% of the canvas width of a headline or subline line box.
+  Cut-outs are trimmed to the object, so the rectangle hugs it. Licensed stock photos must stay
+  out of git (gitignore the props folder). Tooling: `bin/props/mask.swift` writes a full-size
+  Vision foreground mask per photo, `bin/props/refine.py` keys white-background studio shots
+  (white gaps, grey/pale cast shadows, colour unmixing, 1px choke) and exports trimmed PNGs at up
+  to 3200 px; a project-side generator (topf-secret: `.store-assets/props.mjs`) writes the
+  `props` arrays from real object sizes in cm, so items on one depth plane share scale and blur.
 
 ## CLI flags (`bin/render.mjs`)
 

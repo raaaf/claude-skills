@@ -151,6 +151,11 @@ function preflight(projectRoot, config, devicesSpec) {
     const fontPath = path.join(projectRoot, font.path);
     if (!existsSync(fontPath)) problems.push(`font not found: ${font.path}`);
   }
+  for (const scene of config.scenes) {
+    for (const list of Object.values(scene.props || {})) {
+      for (const p of list) if (!existsSync(path.join(projectRoot, p.src))) problems.push(`prop not found: ${p.src} (${scene.id})`);
+    }
+  }
   if (config.brand.logo) {
     const logoPath = path.join(projectRoot, config.brand.logo);
     if (!existsSync(logoPath)) problems.push(`logo not found: ${config.brand.logo}`);
@@ -389,6 +394,8 @@ function baseParams(projectRoot, config, format, scene, locale) {
   if (fmtOpts?.headline_scale) params.headlineScale = String(fmtOpts.headline_scale);
   if (scene.device_dy_pct) params.deviceDy = String(scene.device_dy_pct);
   if (scene.layout === 'combo' && scene.combo.geometry) params.comboGeometry = JSON.stringify(scene.combo.geometry);
+  const props = scene.props?.[format.id];
+  if (props) params.props = JSON.stringify(props.map((p) => ({ ...p, src: projectFileUrl(projectRoot, p.src) })));
   if (scene.pills?.[locale]) {
     params.pill1 = scene.pills[locale][0] || '';
     params.pill2 = scene.pills[locale][1] || '';
@@ -420,6 +427,47 @@ async function shootScene(sceneUrl, format, outDir, fileId, chromium) {
     )
   );
 
+  // Props must never touch the headline or subline: test the rotated prop
+  // rectangle (cut-outs are trimmed, so it hugs the object) against every
+  // text line box, inflated by a margin of 1.5% of the canvas width.
+  const textHits = await page.evaluate(() => {
+    const W = window.innerWidth;
+    const m = 0.015 * W;
+    const lines = [];
+    for (const id of ['headline', 'subline']) {
+      const el = document.getElementById(id);
+      if (!el || !el.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      for (const r of range.getClientRects()) {
+        if (r.width && r.height) lines.push({ l: r.left - m, r: r.right + m, t: r.top - m, b: r.bottom + m });
+      }
+    }
+    const hits = [];
+    for (const img of document.querySelectorAll('.props img')) {
+      const w = img.offsetWidth, h = img.offsetHeight;
+      const cx = img.offsetLeft, cy = img.offsetTop; // translate(-50%,-50%) puts the center here
+      const a = (parseFloat((img.style.transform.match(/rotate\((-?[\d.]+)deg\)/) || [])[1]) || 0) * Math.PI / 180;
+      const inside = (x, y) => {
+        const dx = x - cx, dy = y - cy;
+        const u = dx * Math.cos(a) + dy * Math.sin(a), v = -dx * Math.sin(a) + dy * Math.cos(a);
+        return Math.abs(u) <= w / 2 && Math.abs(v) <= h / 2;
+      };
+      for (const L of lines) {
+        let hit = false;
+        for (let i = 0; i <= 24 && !hit; i++) for (let j = 0; j <= 6 && !hit; j++) {
+          hit = inside(L.l + (L.r - L.l) * i / 24, L.t + (L.b - L.t) * j / 6);
+        }
+        if (hit) { hits.push(img.src.split('/').pop()); break; }
+      }
+    }
+    return hits;
+  });
+  if (textHits.length) {
+    await browser.close();
+    fail(`props overlap the text in ${fileId}: ${textHits.join(', ')}`);
+  }
+
   mkdirSync(outDir, { recursive: true });
   const pngPath = path.join(outDir, `${fileId}.png`);
   const jpgPath = path.join(outDir, `${fileId}.jpg`);
@@ -428,6 +476,7 @@ async function shootScene(sceneUrl, format, outDir, fileId, chromium) {
 
   execFileSync('sips', [
     '-s', 'format', 'jpeg',
+    '-s', 'formatOptions', '95',
     '-m', '/System/Library/ColorSync/Profiles/sRGB Profile.icc',
     pngPath,
     '--out', jpgPath,

@@ -241,6 +241,17 @@
       #logo {
         display: none;
       }
+      /* Optional per-scene props (`props.<format-id>`): cut-out PNGs placed
+         behind (#props-back) or in front of (#props-front) the devices. */
+      .props {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      .props img {
+        position: absolute;
+      }
     </style>
   </head>
   <body>
@@ -251,7 +262,9 @@
       <p id="subline"></p>
       <div class="pills" id="pills"></div>
     </div>
+    <div class="props" id="props-back"></div>
     <div id="devices"></div>
+    <div class="props" id="props-front"></div>
     <script>
       const params = new URLSearchParams(location.search);
       const get = (key, fallback) => params.get(key) ?? fallback;
@@ -296,6 +309,31 @@
         ? `linear-gradient(160deg, color-mix(in oklch, ${bg}, white 8%) 0%, ${bg} 55%, color-mix(in oklch, ${bg}, black 3%) 100%)`
         : `radial-gradient(85% 40% at 50% 60%, color-mix(in oklch, ${bg}, white 12%) 0%, transparent 70%), ` +
           `linear-gradient(180deg, color-mix(in oklch, ${bg}, white 5%) 0%, ${bg} 50%, color-mix(in oklch, ${bg}, black 14%) 100%)`;
+      // Props: x/y_pct = center point (canvas width/height), w_pct = width (canvas width).
+      for (const p of getJSON('props') || []) {
+        const img = document.createElement('img');
+        img.src = p.src;
+        img.alt = '';
+        img.style.width = (p.w_pct / 100) * width + 'px';
+        img.style.left = (p.x_pct / 100) * width + 'px';
+        img.style.top = (p.y_pct / 100) * height + 'px';
+        img.style.transform = `translate(-50%, -50%) rotate(${p.rotate ?? 0}deg)`;
+        // Depth: blur_pct (canvas width) fakes depth of field, brightness/saturate
+        // set exposure, shadow (multiplier, default 1) scales the drop shadow.
+        const sh = p.shadow ?? 1;
+        const blur = ((p.blur_pct ?? 0) / 100) * width;
+        img.style.filter =
+          `brightness(${p.brightness ?? 1}) saturate(${p.saturate ?? 1})` +
+          (blur ? ` blur(${blur}px)` : '') +
+          // Two layers: a tight contact shadow where the object meets the
+          // surface, plus a wide soft ambient one.
+          (sh
+            ? ` drop-shadow(0 ${0.002 * sh * width}px ${0.003 * sh * width}px rgba(0, 0, 0, ${Math.min(0.6 * sh, 0.85)}))` +
+              ` drop-shadow(0 ${0.01 * sh * width}px ${0.025 * sh * width}px rgba(0, 0, 0, ${Math.min(0.35 * sh, 0.6)}))`
+            : '');
+        if (p.opacity != null) img.style.opacity = p.opacity;
+        document.getElementById(p.layer === 'front' ? 'props-front' : 'props-back').appendChild(img);
+      }
       if (isLandscape) document.body.classList.add('landscape');
       if (layout === 'combo') document.body.classList.add('combo');
 
@@ -480,8 +518,8 @@
         // Round 8: dropped the full-visibility bottom constraint (the pair
         // may now run off the canvas bottom like a single-device scene),
         // widened the side margin, sized as large as that margin allows.
-        const marginX = width * 0.05;
-        const zoneTop = height * 0.36;
+        const marginX = width * ((geo.margin_pct ?? 5) / 100); // negative = pair runs off both sides
+        const zoneTop = height * ((geo.zone_top_pct ?? 36) / 100);
 
         const back = getJSON('back');
         const front = getJSON('front');
