@@ -518,7 +518,7 @@ orch__usage_conf() {
   WEEK_RESET_DOW=4 WEEK_RESET_HOUR=12 WEEK_RESET_TZ=Europe/Berlin WEEK_BUDGET_USD=2600
   [ -f "$conf" ] && . "$conf"
   case "$WEEK_RESET_DOW$WEEK_RESET_HOUR" in ''|*[!0-9]*) WEEK_RESET_DOW=4; WEEK_RESET_HOUR=12 ;; esac
-  case "$WEEK_BUDGET_USD" in ''|*[!0-9.]*) WEEK_BUDGET_USD=2000 ;; esac
+  case "$WEEK_BUDGET_USD" in ''|*[!0-9.]*) WEEK_BUDGET_USD=2600 ;; esac
 }
 
 # orch__usage_compute cost|week: prints one value (USD, or n/a). Cost and week run as separate calls so
@@ -594,7 +594,7 @@ orch_usage_report() {
         pids="$pids $!"
       fi
     done
-    for v in $(printf '%s' "$pids"); do wait "$v" 2>/dev/null; done   # only these two jobs, never the caller's own
+    for v in $(printf '%s' "$pids"); do wait "$v" 2>/dev/null || true; done   # only these two jobs, never the caller's own
     for v in cost week; do
       read -r val < "$tmp/$v" 2>/dev/null || val=""
       case "$val" in ''|*[!0-9.]*) val="n/a" ;; esac

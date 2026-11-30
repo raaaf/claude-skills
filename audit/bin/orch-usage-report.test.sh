@@ -14,7 +14,7 @@ cd "$WORK" || exit 1
 export AUDIT_BIN="$HERE"
 # shellcheck source=lib-orchestrator.sh
 . "$HERE/lib-orchestrator.sh"
-trap 'orch_state_clear; rm -rf "$TMP"' EXIT
+trap 'orch_progress_release >/dev/null 2>&1; orch_state_clear; rm -rf "$TMP"' EXIT
 
 PASS=0
 FAIL=0
