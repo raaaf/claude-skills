@@ -14,6 +14,7 @@ Built and maintained by [Rafael Alex](https://rafaelalex.de).
 | `/ship` | Docs sync, commit, audit gate, push, deploy, verify. |
 | `/screens` | Builds and maintains a complete screenshot catalog of every view in every state, plus App-Store marketing renders. Incremental after the first run. |
 | `/readiness` | Read-only production-readiness audit of one or more repos against a grouped checklist (auth, data, security, ops, tests, billing, AI, UX, legal pages, metadata and sharing images): parallel Explore agents per area, high-severity claims verified by the orchestrator, one collection-and-plan file per app plus an index. Fixes come later per package via `/delegate`. |
+| `/hooked` | Read-only habit and retention audit of one or more app repos against a six-step framework (trigger, one-step core action, default path, variable reward, no dead ends, stored value) plus activation and notification mechanisms: parallel Explore agents per app, claims verified by the orchestrator, one findings file per app and one `/plan-it`-ready package file per gap, each with a risk hint and a code-and-metric validation contract. `--verify` re-checks implemented packages. |
 | `/store-assets` | Renders App Store / Play Store screenshot stills from a project's own app screens and a project-local config: real device bezels, a fixed headline/device grid, a two-phone hero composition. |
 
 Archived skills: /full-audit and /design-audit were removed on 2026-10-02; restore with `git checkout archive/pre-slim-2026-10-02 -- full-audit design-audit`.

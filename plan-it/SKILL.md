@@ -97,7 +97,10 @@ The invocation argument is `$ARGUMENTS` (empty when none was given).
 Argument = free text? → New idea. Step A + B, then clarifying questions.
 Argument = file path? → Existing plan. Read it, then Step B, then clarifying questions.
 Argument = very detailed? → Step B anyway. Skip obvious questions.
+Argument = /hooked package file (frontmatter `source: hooked`)? → Existing plan. Read it, then Step B.
 ```
+
+A `/hooked` package carries a `## Validierungsvertrag` section. Copy it verbatim into the plan's definition of done and into the /delegate-ready spec: each code criterion becomes a verify step, the tracking event (if any) becomes its own implementation step before the behaviour change, and the last step of the spec is `/hooked --verify <package file>`. The contract is not up for negotiation in the interview or the challenge panel; a challenger may only add to it. Pass the package's `Risiko` line to the risk challenger. When the plan file is written, set the package's frontmatter to `status: geplant` and `plan: <plan path>`.
 
 ### Step A: Framing Check (MANDATORY for dichotomy questions)
 

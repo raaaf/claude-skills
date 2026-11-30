@@ -86,6 +86,7 @@ subagents, see Conventions).
 | `/delegate` | inherits session model (see `delegate/CLAUDE.md`) | Default implementation flow: the expensive model analyzes and reviews, Sonnet implements |
 | `/screens` | inherit (session model) | Screenshot catalog of every view in every applicable state plus App-Store marketing renders |
 | `/readiness` | inherit (session model) | Read-only production-readiness audit: Explore agents per checklist group, orchestrator verifies and writes one collection + plan per app and an index |
+| `/hooked` | inherit (session model) | Read-only habit and retention audit against a six-step framework: Explore agents per app, orchestrator verifies, one findings file per app plus one /plan-it-ready package file per gap with a code-and-metric validation contract; `--verify` re-checks after implementation |
 | `/store-assets` | inherit (session model) | App Store / Play Store screenshot stills from a project's own app screens + config: real device bezels, fixed headline/device grid, two-phone hero composition |
 | `/worktree` | inherit (session model) | Parallel git worktrees: `new` enters one and runs `worktree-setup.sh`, `rm` runs `worktree-cleanup.sh`. Added to this repo 2026-11-05; the copy in `~/.claude/skills/worktree` was unversioned until then |
 
