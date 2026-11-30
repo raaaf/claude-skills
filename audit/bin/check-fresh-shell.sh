@@ -39,6 +39,8 @@ SAVED_NAMES=$(cat $FILES | awk '
       while (match(line, /orch_state_save([ ]+[A-Z][A-Z0-9_]+)+/)) {
         k=split(substr(line, RSTART, RLENGTH), p, " "); for (i=2; i<=k; i++) if (p[i] != "") print p[i]
         line=substr(line, RSTART+RLENGTH) } }' | sort -u | tr '\n' ' ')
+# Names the lib saves itself, where no SKILL.md block shows the save: orch_usage_report saves AUDIT_COST_USD.
+SAVED_NAMES="$SAVED_NAMES AUDIT_COST_USD"
 # Names that legitimately come from outside any block: the session environment, the
 # skill runtime ($ARGUMENTS is substituted before the model sees the file).
 ENV_NAMES="HOME PWD TMPDIR PATH CLAUDE_SKILL_DIR CLAUDE_EFFORT CLAUDE_PROJECT_DIR ARGUMENTS OSTYPE IFS RANDOM USER"

@@ -172,7 +172,8 @@ Close the run in every case (the marker block runs only on a pass):
 
 ```bash
 for c in "${CLAUDE_SKILL_DIR}/bin/lib-orchestrator.sh" "$HOME/.claude/skills/audit/bin/lib-orchestrator.sh"; do [ -f "$c" ] && { . "$c"; break; }; done   # fresh shell per block: source the lib again
-orch_run_log --skill audit --outcome "{gate}" --counts "critical={N_CRITICAL},important={N_IMPORTANT},minor={N_MINOR},usd={AUDIT_COST_USD}" --gate "{blocked|partial|passed}"
+orch_state_load
+orch_run_log --skill audit --outcome "{gate}" --counts "critical={N_CRITICAL},important={N_IMPORTANT},minor={N_MINOR},usd=${AUDIT_COST_USD:-n/a}" --gate "{blocked|partial|passed}"
 orch_progress_release
 ```
 

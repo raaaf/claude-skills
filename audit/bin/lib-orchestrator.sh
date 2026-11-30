@@ -66,7 +66,7 @@
 #   orch_unaudited_clear    removes the recorded base (called once /audit has covered it)
 #   orch_sensitive_paths <changed>   prints the non-test changed paths on an auth/payment/privacy surface (feeds the sensitive-path checklist agent of /audit Phase 2)
 #   orch_usage_start         saves AUDIT_USAGE_T0 (epoch) to the state; call right after orch_progress_claim (the claim clears the state)
-#   orch_usage_report        prints `AUDIT_COST_USD=<x.xx> AUDIT_COST_WEEK_PCT=<y.y> WEEK_USD=<z> WEEK_PCT_EST=<w>` (n/a per value on error, never fails): this session plus *audit-review* sessions since T0, and the week since the last reset in ~/.claude/usage-limits.conf
+#   orch_usage_report        prints `AUDIT_COST_USD=<x.xx> AUDIT_COST_WEEK_PCT=<y.y> WEEK_USD=<z> WEEK_PCT_EST=<w>` (n/a per value on error, never fails; cost and week each run under their own ORCH_USAGE_TIMEOUT, concurrently) and saves AUDIT_COST_USD to the state: this session plus *audit-review* sessions since T0, and the week since the last reset in ~/.claude/usage-limits.conf
 #   orch_review_worktree_create <base_ref> [files]   temporary detached worktree at base_ref with the audit scope (base_ref..working tree, untracked files as intent-to-add) applied as UNCOMMITTED changes; prints its path (for the built-in /code-review)
 #   orch_review_worktree_remove <path>   removes that worktree (also after a failed review)
 #
@@ -511,63 +511,100 @@ orch__week_reset_epoch() {
   printf '%s' "$r"
 }
 
-orch__usage_compute() (
-  local root="$HOME/.claude/projects" conf="$HOME/.claude/usage-limits.conf" now t0 rc cost="n/a" week="n/a" d f usd n
-  local WEEK_RESET_DOW=4 WEEK_RESET_HOUR=12 WEEK_RESET_TZ=Europe/Berlin WEEK_BUDGET_USD=2600
-  export LC_NUMERIC=C
+# Loads the weekly-reset and budget settings (defaults, then ~/.claude/usage-limits.conf). Sets plain
+# variables: call it only inside a subshell function.
+orch__usage_conf() {
+  local conf="$HOME/.claude/usage-limits.conf"
+  WEEK_RESET_DOW=4 WEEK_RESET_HOUR=12 WEEK_RESET_TZ=Europe/Berlin WEEK_BUDGET_USD=2600
   [ -f "$conf" ] && . "$conf"
   case "$WEEK_RESET_DOW$WEEK_RESET_HOUR" in ''|*[!0-9]*) WEEK_RESET_DOW=4; WEEK_RESET_HOUR=12 ;; esac
   case "$WEEK_BUDGET_USD" in ''|*[!0-9.]*) WEEK_BUDGET_USD=2000 ;; esac
+}
+
+# orch__usage_compute cost|week: prints one value (USD, or n/a). Cost and week run as separate calls so
+# each gets its own timeout: the week sum (run-cost.sh --window, 28 s+ over 17 GB) must not kill the cost.
+orch__usage_compute() (
+  local mode="$1" root="$HOME/.claude/projects" now t0 rc cost="n/a" week="n/a" d f usd n
+  local WEEK_RESET_DOW WEEK_RESET_HOUR WEEK_RESET_TZ WEEK_BUDGET_USD
+  export LC_NUMERIC=C
+  orch__usage_conf
+  [ -n "${AUDIT_BIN:-}" ] || orch_resolve_audit_root || true
+  rc="${ORCH_USAGE_RC:-${AUDIT_BIN:-}/run-cost.sh}"
+  now=$(date +%s)
+  if [ "$mode" = week ]; then
+    if [ -f "$rc" ]; then
+      f=$(orch__week_reset_epoch "$now" "$WEEK_RESET_DOW" "$WEEK_RESET_HOUR" "$WEEK_RESET_TZ") &&
+        usd=$(bash "$rc" --window "$root" "$f" 2>/dev/null | sed -n 's/^WINDOW .* usd=\([0-9.]*\).*/\1/p') && [ -n "$usd" ] && week="$usd"
+    fi
+    printf '%s\n' "$week"
+    return 0
+  fi
   orch_state_load
   t0="${AUDIT_USAGE_T0:-}"
-  [ -n "${AUDIT_BIN:-}" ] || orch_resolve_audit_root || true
-  rc="${AUDIT_BIN:-}/run-cost.sh"
-  now=$(date +%s)
-  if [ -f "$rc" ]; then
-    if [ -n "$t0" ]; then
-      f=""
-      # The mark was printed after t0, so the session file was modified since t0: prefilter by mtime. An
-      # unfiltered grep over every transcript of every project (17 GB, 2026-11-12) took over 100 s.
-      [ -n "${AUDIT_USAGE_MARK:-}" ] && f=$(find "$root" -mindepth 2 -maxdepth 2 -type f -name '*.jsonl' -mmin "-$(( (now - t0) / 60 + 2 ))" -exec grep -lF "$AUDIT_USAGE_MARK" {} + 2>/dev/null | head -1)
-      if [ -n "$f" ]; then
-        usd=$(bash "$rc" "$(dirname "$f")" "$(basename "$f" .jsonl)" --since "$t0" 2>/dev/null | sed -n 's/.* usd=\([0-9.]*\) .*/\1/p')
-      else
-        usd=$(bash "$rc" --latest "$root/$(pwd | sed 's#/#-#g')" --since "$t0" 2>/dev/null | sed -n 's/.* usd=\([0-9.]*\) .*/\1/p')
-      fi
-      if [ -n "$usd" ]; then
-        cost="$usd"
-        n=$(( (now - t0) / 60 + 2 ))
-        for d in "$root"/*audit-review*; do
-          [ -d "$d" ] || continue
-          while IFS= read -r f; do
-            usd=$(bash "$rc" "$d" "$(basename "$f" .jsonl)" --since "$t0" 2>/dev/null | sed -n 's/.* usd=\([0-9.]*\) .*/\1/p')
-            [ -n "$usd" ] && cost=$(awk -v a="$cost" -v b="$usd" 'BEGIN{printf "%.2f", a+b}')
-          done < <(find "$d" -maxdepth 1 -type f -name '*.jsonl' -mmin "-$n" 2>/dev/null)
-        done
-      fi
+  if [ -f "$rc" ] && [ -n "$t0" ]; then
+    f=""
+    # The mark was printed after t0, so the session file was modified since t0: prefilter by mtime. An
+    # unfiltered grep over every transcript of every project (17 GB, 2026-11-12) took over 100 s.
+    [ -n "${AUDIT_USAGE_MARK:-}" ] && f=$(find "$root" -mindepth 2 -maxdepth 2 -type f -name '*.jsonl' -mmin "-$(( (now - t0) / 60 + 2 ))" -exec grep -lF "$AUDIT_USAGE_MARK" {} + 2>/dev/null | head -1)
+    if [ -n "$f" ]; then
+      usd=$(bash "$rc" "$(dirname "$f")" "$(basename "$f" .jsonl)" --since "$t0" 2>/dev/null | sed -n 's/.* usd=\([0-9.]*\) .*/\1/p')
+    else
+      usd=$(bash "$rc" --latest "$root/$(pwd | sed 's#/#-#g')" --since "$t0" 2>/dev/null | sed -n 's/.* usd=\([0-9.]*\) .*/\1/p')
     fi
-    f=$(orch__week_reset_epoch "$now" "$WEEK_RESET_DOW" "$WEEK_RESET_HOUR" "$WEEK_RESET_TZ") &&
-      usd=$(bash "$rc" --window "$root" "$f" 2>/dev/null | sed -n 's/^WINDOW .* usd=\([0-9.]*\).*/\1/p') && [ -n "$usd" ] && week="$usd"
+    if [ -n "$usd" ]; then
+      cost="$usd"
+      n=$(( (now - t0) / 60 + 2 ))
+      for d in "$root"/*audit-review*; do
+        [ -d "$d" ] || continue
+        while IFS= read -r f; do
+          usd=$(bash "$rc" "$d" "$(basename "$f" .jsonl)" --since "$t0" 2>/dev/null | sed -n 's/.* usd=\([0-9.]*\) .*/\1/p')
+          [ -n "$usd" ] && cost=$(awk -v a="$cost" -v b="$usd" 'BEGIN{printf "%.2f", a+b}')
+        done < <(find "$d" -maxdepth 1 -type f -name '*.jsonl' -mmin "-$n" 2>/dev/null)
+      done
+    fi
   fi
+  printf '%s\n' "$cost"
+)
+
+# orch__usage_format <cost> <week>: prints the one report line (percentages from the budget in the conf)
+orch__usage_format() (
+  local WEEK_RESET_DOW WEEK_RESET_HOUR WEEK_RESET_TZ WEEK_BUDGET_USD
+  export LC_NUMERIC=C
+  orch__usage_conf
   pct() { case "$1" in n/a) printf 'n/a' ;; *) awk -v u="$1" -v b="$WEEK_BUDGET_USD" 'BEGIN{printf "%.1f", u/b*100}' ;; esac; }
-  printf 'AUDIT_COST_USD=%s AUDIT_COST_WEEK_PCT=%s WEEK_USD=%s WEEK_PCT_EST=%s\n' "$cost" "$(pct "$cost")" "$week" "$(pct "$week")"
+  printf 'AUDIT_COST_USD=%s AUDIT_COST_WEEK_PCT=%s WEEK_USD=%s WEEK_PCT_EST=%s\n' "$1" "$(pct "$1")" "$2" "$(pct "$2")"
 )
 
 orch_usage_report() {
   # Always computed in bash: the Bash tool runs zsh, where an unmatched glob ("$root"/*audit-review*) aborts.
-  local out="" lib="${AUDIT_BIN:-}/lib-orchestrator.sh"
+  local lib="${AUDIT_BIN:-}/lib-orchestrator.sh" tmp cost="n/a" week="n/a" v val pids=""
   [ -f "$lib" ] || { orch_resolve_audit_root >/dev/null 2>&1 || true; lib="${AUDIT_BIN:-}/lib-orchestrator.sh"; }
-  # Bounded (ORCH_USAGE_TIMEOUT, default 20 s): a slow transcript scan must print n/a, never block Phase 5.
+  # Bounded (ORCH_USAGE_TIMEOUT, default 20 s) per part, both parts concurrently: a slow transcript scan
+  # must print n/a for that value only, never block Phase 5 and never take the other value down with it.
   local tmo="${ORCH_USAGE_TIMEOUT:-20}" tcmd=""
   command -v gtimeout >/dev/null 2>&1 && tcmd=gtimeout
   [ -z "$tcmd" ] && command -v timeout >/dev/null 2>&1 && tcmd=timeout
-  if [ -f "$lib" ]; then
-    if [ -n "$tcmd" ]; then
-      out=$(ORCH_USAGE_LIB="$lib" "$tcmd" "$tmo" bash -c '. "$ORCH_USAGE_LIB"; orch__usage_compute' 2>/dev/null)
-    else
-      out=$(ORCH_USAGE_LIB="$lib" perl -e 'alarm shift; exec @ARGV' "$tmo" bash -c '. "$ORCH_USAGE_LIB"; orch__usage_compute' 2>/dev/null)
-    fi
+  if [ -f "$lib" ] && tmp=$(mktemp -d 2>/dev/null); then
+    for v in cost week; do
+      if [ -n "$tcmd" ]; then
+        ORCH_USAGE_LIB="$lib" "$tcmd" "$tmo" bash -c '. "$ORCH_USAGE_LIB"; orch__usage_compute "$1"' _ "$v" >"$tmp/$v" 2>/dev/null &
+        pids="$pids $!"
+      else
+        ORCH_USAGE_LIB="$lib" perl -e 'alarm shift; exec @ARGV' "$tmo" bash -c '. "$ORCH_USAGE_LIB"; orch__usage_compute "$1"' _ "$v" >"$tmp/$v" 2>/dev/null &
+        pids="$pids $!"
+      fi
+    done
+    for v in $(printf '%s' "$pids"); do wait "$v" 2>/dev/null; done   # only these two jobs, never the caller's own
+    for v in cost week; do
+      read -r val < "$tmp/$v" 2>/dev/null || val=""
+      case "$val" in ''|*[!0-9.]*) val="n/a" ;; esac
+      [ "$v" = cost ] && cost="$val" || week="$val"
+    done
+    rm -rf "$tmp"
   fi
-  case "$out" in AUDIT_COST_USD=*) echo "$out" ;; *) echo "AUDIT_COST_USD=n/a AUDIT_COST_WEEK_PCT=n/a WEEK_USD=n/a WEEK_PCT_EST=n/a" ;; esac
+  AUDIT_COST_USD="$cost"
+  orch_state_save AUDIT_COST_USD
+  bash -c '. "$1"; orch__usage_format "$2" "$3"' _ "$lib" "$cost" "$week" 2>/dev/null ||
+    echo "AUDIT_COST_USD=$cost AUDIT_COST_WEEK_PCT=n/a WEEK_USD=$week WEEK_PCT_EST=n/a"
   return 0
 }
