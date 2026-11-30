@@ -337,8 +337,10 @@ Plan done: docs/plans/{date}-{slug}.md
 - {Z} deferred (revisit condition recorded)
 
 Evaluation: {overall verdict}
-Next: /delegate docs/plans/{date}-{slug}.md
+Continuing: /delegate docs/plans/{date}-{slug}.md
 ```
+
+(`Continuing:` applies when Phase 5 continues; in a stop case the last line is `Next: /delegate ...` with the reason, see Phase 5.)
 
 ---
 
@@ -350,9 +352,22 @@ orch_run_log --skill plan-it --outcome plan_written \
   --counts "challenges={M}"   # M = number of challengers that ran
 ```
 
-## Phase 5: Execute & Reconcile (Invocation Variants)
+## Phase 5: Continue into implementation
 
-Only when the invocation calls for it — standard /plan-it ends after Phase 4.
+Runs after Phase 4 wrote the run log for the planning run. In the same turn, without a question, invoke the Skill tool with skill `delegate` and the plan path (`docs/plans/{date}-{slug}.md`) as argument. Owner decision 2026-11-30: the owner answered the old "Next: /delegate" line with "und los" every time.
+
+Do NOT continue when one of these holds. End with `Next: /delegate docs/plans/{date}-{slug}.md` plus a one-line reason:
+
+- (a) The user asked for a plan only ("nur planen", "plan only", "noch nicht bauen"), or this run is not a new plan (`execute`, `reconcile`, review of an existing plan).
+- (b) The plan lists an open question or decision only the owner can answer.
+- (c) The plan names a prerequisite that is not met (other work must be committed or shipped first, an owner action such as a login or a purchase).
+- (d) The plan's first step is outward-facing or irreversible (deploy, publish, data migration on production).
+
+---
+
+## Phase 6: Execute & Reconcile (Invocation Variants)
+
+Only when the invocation calls for it. These variants stop after their own verdict and never run Phase 5.
 
 - **`/plan-it execute <plan-file>`** — an executor subagent (sonnet, `isolation: worktree`) implements a finished plan; the orchestrator reviews like a tech lead (re-running done-criteria itself, checking scope via diff, reading tests for substance) and issues a verdict: APPROVE / REVISE (max 2 rounds) / BLOCK. Merging ALWAYS stays with the user. Before the first dispatch, MANDATORY: read `references/execute-review.md`.
 - **`/plan-it reconcile`** — maintain the plan inventory in `docs/plans/`: verify what's been implemented, refresh or discard what's drifted, replan what's blocked. Process in `references/execute-review.md`.

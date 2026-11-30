@@ -1,4 +1,4 @@
-# Execute & Reconcile (Phase 5 Detail)
+# Execute & Reconcile (Phase 6 Detail)
 
 Follow-through for written plans. Core rule stays: the orchestrator never edits production code itself — the executor works in its own workspace, the orchestrator reviews and renders a verdict, like a tech lead who doesn't push to the branch themselves. Concept after shadcn/improve (closing-the-loop), adapted to our skill conventions.
 

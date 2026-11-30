@@ -33,7 +33,7 @@ The task is `$ARGUMENTS` (free text, plus optional `--worktree` and `--no-oracle
 | Not an implementation task | question, explanation, opinion, debugging discussion | Leave the skill, answer normally |
 | Trivial | 1 file, < ~10 lines, mechanical (typo, rename, config value) | Skip phases 1-2, 3-line mini-spec, go straight to phase 3 |
 | Normal | clear task, 1-5 files, no architecture decision | full flow |
-| Large / architectural | new data model, > ~5 files, unclear framing, multiple valid approaches, breaking change | **AskUserQuestion:** "/plan-it first (Recommended — plan + challenges, then /plan-it execute)" vs. "Implement directly via /delegate". If plan-it: leave the skill, /plan-it takes over. |
+| Large / architectural | new data model, > ~5 files, unclear framing, multiple valid approaches, breaking change | **AskUserQuestion:** "/plan-it first (Recommended — plan + challenges, then /plan-it continues into /delegate)" vs. "Implement directly via /delegate". If plan-it: leave the skill, /plan-it takes over. |
 
 Once classified as Trivial, Normal, or Large-with-delegate-chosen (i.e. this run is actually going to implement something, not leaving the skill), before Phase 1 or Phase 3 begins — run-ledger start marker (see audit/bin/run-log.sh header):
 
