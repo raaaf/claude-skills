@@ -151,7 +151,8 @@ here). One config per project.
     scene it goes on `combo.front` (front-only, like `source_ipad`). iOS-only scene fields
     (`crop_top_px`, `ios_color`, `native_status_bar`, `crop_top_px_ipad`) are ignored for `mac`.
   - `ipad_width_pct` / `ipad_top_pct` (optional, scene) — per-scene iPad device width (40-100) and
-    top edge (25-60), both in percent (canvas width / height); win over `format_options`.
+    top edge (25-60), both in percent (canvas width / height); win over `format_options`. They do not
+    apply to `mac`.
   - `crop_top_px_ipad` (optional, scene or `combo.front`) — source pixels to hide from the top of
     the iPad screenshot, default `0` (the iPad source keeps its own status bar). Separate from
     `crop_top_px` because that value is tuned for the iPhone source.

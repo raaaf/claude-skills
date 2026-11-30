@@ -65,6 +65,22 @@ export function framelessPart(scene) {
   return scene.layout === 'combo' ? scene.combo.front : scene;
 }
 
+// Whether a scene carries a phone source (`source`), for `single` and `combo`.
+export function hasPhoneSource(scene) {
+  return scene.layout === 'combo' ? Boolean(framelessPart(scene).source || scene.combo.back?.source) : Boolean(scene.source);
+}
+
+// Width/top overrides for a frameless device. The scene's `ipad_*_pct` keys
+// are iPad-only (they beat `format_options`); `mac` reads `format_options` only.
+export function framelessOverrides(config, format, scene) {
+  const opts = config.format_options?.[format.id] ?? {};
+  const isIpad = sourceKeyFor(format.id) === 'source_ipad';
+  return {
+    widthPct: (isIpad ? scene.ipad_width_pct : undefined) ?? opts.width_pct,
+    topPct: (isIpad ? scene.ipad_top_pct : undefined) ?? opts.top_pct,
+  };
+}
+
 // Format ids a scene renders in: its own `formats` list, else every
 // configured format, except `mac`, which a scene joins only when it has a
 // `source_mac` (a scene without one is simply skipped for mac). A mac-only
@@ -74,8 +90,7 @@ export function sceneFormats(scene, config) {
   if (scene.formats !== undefined) return scene.formats;
   const part = framelessPart(scene);
   const hasMacSource = Boolean(part.source_mac);
-  const hasPhoneSource = scene.layout === 'combo' ? Boolean(part.source || scene.combo.back?.source) : Boolean(scene.source);
-  if (hasMacSource && !hasPhoneSource && !part.source_ipad) return ['mac'].filter((id) => id in config.formats);
+  if (hasMacSource && !hasPhoneSource(scene) && !part.source_ipad) return ['mac'].filter((id) => id in config.formats);
   return Object.keys(config.formats).filter((id) => id !== 'mac' || hasMacSource);
 }
 

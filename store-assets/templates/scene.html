@@ -98,7 +98,8 @@
       }
       /* Optional per-scene icon (scene.icon, a single-color SVG) on a rounded
          tile, like an icon-badge (shape square) in a settings list: accent
-         icon on an accent tint, sitting above the headline. */
+         icon on an accent tint, sitting above the headline. Landscape and mac
+         render no icon. */
       #icon {
         display: none;
         flex: none;
@@ -427,7 +428,7 @@
         }
 
       const iconSrc = get('iconSrc', '');
-      if (iconSrc && !isLandscape) {
+      if (iconSrc && !isLandscape && !isMac) {
         const iconEl = document.getElementById('icon');
         iconEl.style.setProperty('--icon-src', `url("${iconSrc}")`);
         iconEl.style.display = 'block';

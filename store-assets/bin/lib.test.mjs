@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fontFormat, pickIphoneColor, outputRoot, sourceKeyFor, framelessPart, sceneFormats, formatScenes, formatSizeProblem } from './lib.mjs';
+import { fontFormat, pickIphoneColor, outputRoot, sourceKeyFor, framelessPart, sceneFormats, formatScenes, formatSizeProblem, framelessOverrides } from './lib.mjs';
 
 test('fontFormat maps extensions to CSS format hints', () => {
   assert.equal(fontFormat('a/b.woff2'), 'woff2');
@@ -88,4 +88,20 @@ test('scene_order ignores scenes the format skips', () => {
     format_options: { mac: { scene_order: ['b', 'a'] } },
   };
   assert.deepEqual(formatScenes(config, 'mac').map((e) => e.fileId), ['01-a']);
+});
+
+test('framelessOverrides: on iPad the scene value beats format_options', () => {
+  const config = { format_options: { 'ios-ipad-13': { width_pct: 70, top_pct: 30 } } };
+  assert.deepEqual(
+    framelessOverrides(config, { id: 'ios-ipad-13' }, { ipad_width_pct: 80, ipad_top_pct: 40 }),
+    { widthPct: 80, topPct: 40 },
+  );
+});
+
+test('framelessOverrides: mac ignores scene ipad_* keys and uses format_options.mac', () => {
+  const config = { format_options: { mac: { width_pct: 90, top_pct: 35 } } };
+  assert.deepEqual(
+    framelessOverrides(config, { id: 'mac' }, { ipad_width_pct: 80, ipad_top_pct: 40 }),
+    { widthPct: 90, topPct: 35 },
+  );
 });

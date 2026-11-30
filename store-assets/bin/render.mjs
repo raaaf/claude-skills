@@ -20,7 +20,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { reviewedHash, parseArgs, fontFormat, pickIphoneColor, outputRoot, FRAMELESS_FORMATS, sourceKeyFor, framelessPart, sceneFormats, formatScenes } from './lib.mjs';
+import { reviewedHash, parseArgs, fontFormat, pickIphoneColor, outputRoot, FRAMELESS_FORMATS, sourceKeyFor, framelessPart, framelessOverrides, hasPhoneSource, sceneFormats, formatScenes } from './lib.mjs';
 
 const SKILL_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const STORE_SPECS_PATH = path.join(SKILL_DIR, 'references', 'store-specs.md');
@@ -441,15 +441,6 @@ function sceneUrlFor(params) {
   return pathToFileURL(path.join(SKILL_DIR, 'templates', 'scene.html')).href + '?' + new URLSearchParams(params).toString();
 }
 
-// Width/top overrides for a frameless device: scene beats `format_options`.
-function framelessOverrides(config, format, scene) {
-  const opts = config.format_options?.[format.id] ?? {};
-  return {
-    widthPct: scene.ipad_width_pct ?? opts.width_pct,
-    topPct: scene.ipad_top_pct ?? opts.top_pct,
-  };
-}
-
 async function renderOne({ projectRoot, config, devicesSpec, scene, format, locale, backgroundOverride }) {
   const deviceKind = DEVICE_BY_FORMAT[format.id];
   const background = backgroundOverride ?? scene.background;
@@ -496,7 +487,7 @@ async function renderOne({ projectRoot, config, devicesSpec, scene, format, loca
 }
 
 async function renderFeatureGraphic({ projectRoot, config, devicesSpec, format, locale, backgroundOverride }) {
-  const heroScene = config.scenes[0];
+  const heroScene = config.scenes.find(hasPhoneSource) ?? config.scenes[0];
   const params = baseParams(projectRoot, config, format, heroScene, locale);
   // --background applies here too, so a light store set can keep a brand-colored Feature Graphic.
   if (backgroundOverride) {
@@ -602,6 +593,7 @@ async function main() {
       }
     }
   }
+  if (args.scene && written.length === 0) fail(`scene ${args.scene} is rendered by none of the selected formats`);
   console.log(`OK rendered=${written.length}`);
 
   if (!args.out && !args.scene && !args.format && !args.locale) {
