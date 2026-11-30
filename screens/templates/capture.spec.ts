@@ -96,7 +96,7 @@ async function waitTwoRaf(page) {
 // role, so an entry that lists "empty" without an empty login just
 // captures the same account twice under different state labels instead of
 // failing.
-async function loginAs(page, role, state) {
+async function loginAs(page, role, state, locale = primaryLocale) {
   if (role === 'guest') return;
   const emptyLogins = config.demo_logins_empty || {};
   const usingEmptyLogin = state === 'empty' && emptyLogins[role];
@@ -108,10 +108,22 @@ async function loginAs(page, role, state) {
   if (!email || !password) {
     throw new Error(`no demo login configured for role "${role}" (config.demo_logins / .screens/secrets.local.json)`);
   }
+  await loginWith(page, email, password, locale);
+}
+
+// The app locale is server-side state of each demo USER (the filled and the empty-state
+// login are different users), so the applied locale is tracked per login email: the
+// first login of a user in a pass sets the app locale. `password` is kept for the reset.
+async function loginWith(page, email, password, locale) {
   await page.goto(`${BASE_URL}/login`);
   await page.fill('input[name=email]', email);
   await page.fill('input[name=password]', password);
   await submitScopedForm(page);
+  const known = appliedLocales.get(email);
+  if (!known || known.locale !== locale) {
+    await setAppLocale(page, locale);
+    appliedLocales.set(email, { locale, password });
+  }
 }
 
 // Submits by pressing Enter in the form's last field rather than clicking
@@ -176,6 +188,33 @@ async function waitForReady(page, entry) {
 const viewports = (config.axes && config.axes.viewports && config.axes.viewports.web) || ['1440x900'];
 const themes = (config.axes && config.axes.themes) || ['light'];
 const primaryLocale = (config.axes && config.axes.locales && config.axes.locales.primary) || 'en';
+// Catalog locales (axes.locales.catalog, default [primary]): passes run strictly
+// serially, primary first, then each extra locale. Only the primary keeps an
+// unsuffixed filename. Serial because the app locale is server-side state of the
+// demo user: this file must stay one Playwright file without `fullyParallel`
+// (tests of one file run in order in one worker), so passes can never overlap.
+const catalogLocales = [primaryLocale, ...((config.axes && config.axes.locales && config.axes.locales.catalog) || []).filter((l) => l !== primaryLocale)];
+const localeTag = (locale) => `${locale}-${locale.toUpperCase()}`;
+const appliedLocales = new Map(); // login email -> { locale, password }
+
+// Per-project hook: sets the app locale of the logged-in demo user. Called once per
+// pass, right after the first login of that pass (not per entry: apps may throttle a
+// locale endpoint). The default throws for a non-primary locale: a no-op would save
+// primary-language screens as `__<locale>`. A project copy overrides it.
+async function setAppLocale(page, locale) {
+  if (locale !== primaryLocale) throw new Error(`setAppLocale is not implemented: implement it in the project's .screens/web/capture.spec.ts to capture the "${locale}" catalog locale`);
+}
+
+// Reset to the primary locale after the last pass, also when a pass failed. Every pass
+// sets its own locale at its start, so a crashed run cannot leak into a later capture.
+test.afterAll(async ({ browser }) => {
+  for (const [email, { locale, password }] of [...appliedLocales]) {
+    if (locale === primaryLocale) continue;
+    const context = await browser.newContext({ locale: localeTag(primaryLocale) });
+    await loginWith(await context.newPage(), email, password, primaryLocale);
+    await context.close();
+  }
+});
 
 // Capture efficiency (plan section, revised 2026-09-24 after the user
 // reported earlier runs overloading the machine): one navigation per
@@ -206,7 +245,7 @@ async function applyMaskAndErrorState(page, entry, state) {
 async function captureMarketingSource2x(browser, entry, state, role, urlHost) {
   const context = await browser.newContext({
     deviceScaleFactor: 2,
-    locale: `${primaryLocale}-${primaryLocale.toUpperCase()}`,
+    locale: localeTag(primaryLocale),
   });
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url());
@@ -241,20 +280,22 @@ async function captureMarketingSource2x(browser, entry, state, role, urlHost) {
   await context.close();
 }
 
+for (const locale of catalogLocales) {
+ test.describe(`locale ${locale}`, () => {
+const suffix = locale === primaryLocale ? '' : `__${locale}`;
 for (const entry of manifest.entries || []) {
   const states = entry.states && entry.states.length ? entry.states : ['filled'];
   const roles = entry.roles && entry.roles.length ? entry.roles : ['guest'];
 
   for (const state of states) {
     for (const role of roles) {
-      test(`${entry.id} ${state} ${role}`, async ({ browser }) => {
+      test(`${entry.id} ${state} ${role}${suffix}`, async ({ browser }) => {
         const urlHost = new URL(BASE_URL).hostname;
         const context = await browser.newContext({
-          // Catalog captures use the primary locale only (plan's State
-          // axes: locale). Without this, a guest-facing page whose locale
-          // middleware reads Accept-Language (no session yet) renders in
-          // the browser's default language instead.
-          locale: `${primaryLocale}-${primaryLocale.toUpperCase()}`,
+          // One context per test, in the pass's locale. Without this, a guest-facing
+          // page whose locale middleware reads Accept-Language (no session yet)
+          // renders in the browser's default language instead.
+          locale: localeTag(locale),
         });
         // External hosts blocked (plan's "Dynamic content" edge case): allowlist
         // localhost/127.0.0.1 only, abort everything else.
@@ -285,7 +326,7 @@ for (const entry of manifest.entries || []) {
         const page = await context.newPage();
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.clock.setFixedTime(FIXED_TIME);
-        await loginAs(page, role, state);
+        await loginAs(page, role, state, locale);
 
         await page.goto(`${BASE_URL}${entry.reach}`);
         await page.waitForLoadState('networkidle');
@@ -325,12 +366,12 @@ for (const entry of manifest.entries || []) {
             }, theme === 'dark');
             await waitTwoRaf(page);
 
-            const filename = `${entry.id}__${state}__${role}__${viewport}__${theme}.png`;
+            const filename = `${entry.id}__${state}__${role}__${viewport}__${theme}${suffix}.png`;
             await page.screenshot({ path: join(OUT_DIR, filename), fullPage: true });
           }
         }
 
-        if (marketingEntryIds.has(entry.id) && sourceScale > 1 && state === 'filled' && role === roles[0]) {
+        if (marketingEntryIds.has(entry.id) && sourceScale > 1 && state === 'filled' && role === roles[0] && locale === primaryLocale) {
           await captureMarketingSource2x(browser, entry, state, role, urlHost);
         }
 
@@ -338,4 +379,6 @@ for (const entry of manifest.entries || []) {
       });
     }
   }
+}
+ });
 }

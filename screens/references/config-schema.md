@@ -115,7 +115,15 @@ writes, subagents return").
     "viewports": { "web": ["1440x900", "390x844"] },
     "devices": { "ios": ["iPhone 17 Pro", "iPad Pro 13\""], "android": ["Pixel 9"] },
     "themes": ["light"],                   // ["light", "dark"] only when the discoverer found dark-mode support
-    "locales": { "primary": "de", "marketing": ["de", "en"] },
+    "locales": { "primary": "de", "marketing": ["de", "en"], "catalog": ["de", "en"] },
+                                            // catalog (default [primary]): locales of catalog captures. Passes run
+                                            // strictly serially (primary first, then each extra locale); only the
+                                            // primary keeps the plain filename, every other locale writes
+                                            // `__<locale>`. Same demo users in every pass: the project's
+                                            // `setAppLocale(page, locale)` hook in capture.spec.ts (no-op in the
+                                            // template, override per project) runs once per pass right after its
+                                            // first login, and the spec resets the primary locale afterwards (also
+                                            // on failure). `marketing` stays the axis of marketing renders.
     "device_classes": {                    // viewport -> device-class folder name (Output layout);
       "web": { "1440x900": "desktop", "390x844": "mobile" } // an unmapped viewport falls back to itself
     }

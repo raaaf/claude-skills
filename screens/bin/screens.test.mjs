@@ -9,7 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, statSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { join, basename, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -79,6 +79,7 @@ import {
   promoteFile,
   deviceClassFor,
   buildScreenshotPath,
+  parseCaptureFilename,
   moveRemovedEntries,
   cmdPromote,
   cmdMigrateLayout,
@@ -727,6 +728,18 @@ test('buildScreenshotPath: locale suffix only when a locale part is present', ()
     state: 'filled', role: 'guest', viewport: '1440x900', theme: 'light', locale: 'en',
   });
   assert.equal(relPath, join('web', 'desktop', 'marketing', 'home', 'filled__guest__light__en.png'));
+});
+
+test('capture filename -> catalog path round trip, with and without locale', () => {
+  const config = { axes: { device_classes: { web: { '1440x900': 'desktop' } } } };
+  const entry = { area: 'app', view: 'dashboard' };
+  for (const [rest, locale] of [['filled__admin__1440x900__light.png', undefined], ['filled__admin__1440x900__light__en.png', 'en']]) {
+    const parts = parseCaptureFilename(rest);
+    assert.equal(parts.locale, locale);
+    const { relPath } = buildScreenshotPath(config, entry, 'web', parts);
+    const back = parsePromotedFilename(relPath.split(sep).pop());
+    assert.deepEqual(back, { state: 'filled', role: 'admin', theme: 'light', locale });
+  }
 });
 
 test('deviceClassFor: unconfigured viewport falls back to itself', () => {
@@ -1641,6 +1654,17 @@ test('buildIndexItems: every PNG in state.entries becomes one item with a screen
   assert.ok(items.every((i) => !i.path.startsWith('/') && !i.path.startsWith('screenshots')));
   assert.ok(items.some((i) => i.state === 'filled' && i.role === 'admin' && i.theme === 'light' && i.deviceClass === 'desktop'));
   assert.ok(items.some((i) => i.state === 'empty' && i.role === 'guest' && i.theme === 'dark' && i.deviceClass === 'mobile'));
+});
+
+test('buildIndexItems: a __en sibling becomes its own item with locale en', () => {
+  const manifest = { entries: [{ id: 'dashboard', platform: 'web', area: 'app', view: 'dashboard' }] };
+  const state = { entries: { dashboard: { pngs: {
+    'web/desktop/app/dashboard/filled__admin__light.png': 'h1',
+    'web/desktop/app/dashboard/filled__admin__light__en.png': 'h2',
+  } } } };
+  const items = buildIndexItems(manifest, state);
+  assert.deepEqual(items.map((i) => i.locale).sort(), ['', 'en']);
+  assert.equal(items.find((i) => i.locale === 'en').path, 'web/desktop/app/dashboard/filled__admin__light__en.png');
 });
 
 test('buildIndexMarketing: one item per state.marketing record, relative path only', () => {
