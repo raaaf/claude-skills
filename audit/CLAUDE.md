@@ -65,7 +65,7 @@ cwd-hash families `orch_hash_passed`/`orch_hash_progress`, `orch_progress_claim`
 | `bash audit/bin/orch-review-worktree.test.sh` | Pins the review worktree: committed, uncommitted and untracked scope files appear as an uncommitted diff at `BASE_REF`, the user's tree is untouched, remove leaves no entry |
 | `bash audit/bin/orch-sensitive-paths.test.sh` | Pins `orch_sensitive_paths` (one hit per surface class; tests, style, prose files and `author` ignored) |
 | `bash audit/bin/orch-zsh-source.test.sh` | Pins that the lib resolves its own directory when sourced from zsh |
-| `bash audit/bin/orch-usage-report.test.sh` | Pins `orch_usage_report` (cost and week sum under separate timeouts, a slow part prints n/a alone, cost saved to the state, no T0) |
+| `bash audit/bin/orch-usage-report.test.sh` | Pins `orch_usage_report` (cost under its timeout, week sum from the cache: fresh, missing, older week, stale with background refresh; a slow window sum never delays the report; cost saved to the state, no T0) |
 | `bash audit/bin/orch-tree-hash.test.sh` | Pins `tree-hash.sh` (via `orch_tree_hash`): untracked non-ignored files count, ignored ones do not, the real index stays untouched, the hash equals HEAD's tree after `git add -A` and commit |
 | `bash audit/bin/unaudited-base.test.sh` | Pins the quick-fix collection (`orch_unaudited_*`) |
 | `bash audit/bin/check-silencing.test.sh` | Pins `check-silencing.sh` (planted assertions-removed, test-disabled, error-swallowed and suppression hits; prose by extension (md, mdx, markdown, txt, rst, adoc, any case) stays silent, a test file under `docs/` still hits; threshold in `CONSTRAINTS.md` still hits) |
