@@ -152,8 +152,12 @@ function preflight(projectRoot, config, devicesSpec) {
     if (!existsSync(fontPath)) problems.push(`font not found: ${font.path}`);
   }
   for (const scene of config.scenes) {
-    for (const list of Object.values(scene.props || {})) {
-      for (const p of list) if (!existsSync(path.join(projectRoot, p.src))) problems.push(`prop not found: ${p.src} (${scene.id})`);
+    for (const [fmt, list] of Object.entries(scene.props || {})) {
+      if (!Array.isArray(list)) { problems.push(`props.${fmt} is not an array (${scene.id})`); continue; }
+      for (const p of list) {
+        if (typeof p?.src !== 'string') problems.push(`prop without src in props.${fmt} (${scene.id})`);
+        else if (!existsSync(path.join(projectRoot, p.src))) problems.push(`prop not found: ${p.src} (${scene.id})`);
+      }
     }
   }
   if (config.brand.logo) {
@@ -427,9 +431,9 @@ async function shootScene(sceneUrl, format, outDir, fileId, chromium) {
     )
   );
 
-  // Props must never touch the headline or subline: test the rotated prop
+  // Props must never touch the headline, subline or pills: test the rotated prop
   // rectangle (cut-outs are trimmed, so it hugs the object) against every
-  // text line box, inflated by a margin of 1.5% of the canvas width.
+  // text line box and pill box (separating-axis test), inflated by a margin of 1.5% of the canvas width.
   const textHits = await page.evaluate(() => {
     const W = window.innerWidth;
     const m = 0.015 * W;
@@ -443,23 +447,30 @@ async function shootScene(sceneUrl, format, outDir, fileId, chromium) {
         if (r.width && r.height) lines.push({ l: r.left - m, r: r.right + m, t: r.top - m, b: r.bottom + m });
       }
     }
+    for (const pill of document.querySelectorAll('#pills > *')) {
+      const r = pill.getBoundingClientRect();
+      if (r.width && r.height) lines.push({ l: r.left - m, r: r.right + m, t: r.top - m, b: r.bottom + m });
+    }
     const hits = [];
     for (const img of document.querySelectorAll('.props img')) {
       const w = img.offsetWidth, h = img.offsetHeight;
       const cx = img.offsetLeft, cy = img.offsetTop; // translate(-50%,-50%) puts the center here
       const a = (parseFloat((img.style.transform.match(/rotate\((-?[\d.]+)deg\)/) || [])[1]) || 0) * Math.PI / 180;
-      const inside = (x, y) => {
-        const dx = x - cx, dy = y - cy;
-        const u = dx * Math.cos(a) + dy * Math.sin(a), v = -dx * Math.sin(a) + dy * Math.cos(a);
-        return Math.abs(u) <= w / 2 && Math.abs(v) <= h / 2;
-      };
-      for (const L of lines) {
-        let hit = false;
-        for (let i = 0; i <= 24 && !hit; i++) for (let j = 0; j <= 6 && !hit; j++) {
-          hit = inside(L.l + (L.r - L.l) * i / 24, L.t + (L.b - L.t) * j / 6);
+      // Separating-axis test: rotated prop rectangle vs axis-aligned line box.
+      const c = Math.cos(a), s = Math.sin(a);
+      const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([kx, ky]) => {
+        const x = kx * w / 2, y = ky * h / 2;
+        return [cx + x * c - y * s, cy + x * s + y * c];
+      });
+      const overlaps = (L) => {
+        const box = [[L.l, L.t], [L.r, L.t], [L.r, L.b], [L.l, L.b]];
+        for (const [ax, ay] of [[1, 0], [0, 1], [c, s], [-s, c]]) {
+          const p1 = corners.map(([x, y]) => x * ax + y * ay), p2 = box.map(([x, y]) => x * ax + y * ay);
+          if (Math.max(...p1) < Math.min(...p2) || Math.max(...p2) < Math.min(...p1)) return false;
         }
-        if (hit) { hits.push(img.src.split('/').pop()); break; }
-      }
+        return true;
+      };
+      if (lines.some(overlaps)) hits.push(img.src.split('/').pop());
     }
     return hits;
   });
