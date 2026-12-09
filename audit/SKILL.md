@@ -1,7 +1,7 @@
 ---
 name: audit
-description: "Pre-push PR review. Deterministic pre-checks (secrets, lockfile drift, i18n, CI hardening, docs claims), then the built-in /code-review high in a temporary review worktree that holds the diff, plus one checklist agent when the diff touches auth, payment or privacy paths. The orchestrator triages every finding (fix or discard with a reason), one executor fixes, tests run once, then git push is allowed. A prose-only diff gets the deterministic checks only. Use when the user runs /audit, says 'before pushing' or 'review my changes', or has uncommitted/unpushed changes that should be checked."
-when_to_use: "/audit, vor dem pushen prüfen, Änderungen vor dem push checken, ist das sauber genug zum pushen, kurzer check vor dem commit, diff nochmal prüfen, before pushing, git push, pre-push review, review my changes, audit uncommitted changes, check before pushing"
+description: "Pre-push PR review. Deterministic pre-checks (secrets, lockfile drift, i18n, CI hardening, docs claims), then the built-in /code-review high in a temporary review worktree that holds the diff, plus one checklist agent when the diff touches auth, payment or privacy paths. The orchestrator triages every finding (fix or discard with a reason), one executor fixes, tests run once, then git push is allowed. A prose-only diff gets the deterministic checks only. Use when the user runs /audit, says 'before pushing', or has uncommitted/unpushed changes that should be checked."
+when_to_use: "/audit, vor dem pushen prüfen, Änderungen vor dem push checken, ist das sauber genug zum pushen, kurzer check vor dem commit, diff nochmal prüfen, before pushing, git push, pre-push review, check before pushing"
 model: inherit
 effort: medium
 allowed-tools:

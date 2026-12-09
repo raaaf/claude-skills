@@ -13,6 +13,7 @@ allowed-tools:
   - Grep
   - Write
   - Edit
+  - Skill
   - TodoWrite
   - AskUserQuestion
   - ToolSearch

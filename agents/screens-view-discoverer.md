@@ -6,6 +6,7 @@ tools:
   - Grep
   - Glob
   - Bash
+disallowedTools: [Write, Edit, MultiEdit, NotebookEdit]
 model: sonnet
 effort: medium
 maxTurns: 15

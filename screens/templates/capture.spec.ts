@@ -207,9 +207,11 @@ async function setAppLocale(page, locale) {
 
 // Reset to the primary locale after the last pass, also when a pass failed. Every pass
 // sets its own locale at its start, so a crashed run cannot leak into a later capture.
+// A language's own demo account (config.demo_logins_<locale>) stays in its language.
 test.afterAll(async ({ browser }) => {
   for (const [email, { locale, password }] of [...appliedLocales]) {
     if (locale === primaryLocale) continue;
+    if (Object.values(config[`demo_logins_${locale}`] || {}).includes(email)) continue;
     const context = await browser.newContext({ locale: localeTag(primaryLocale) });
     await loginWith(await context.newPage(), email, password, primaryLocale);
     await context.close();

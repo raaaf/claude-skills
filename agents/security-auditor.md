@@ -8,7 +8,7 @@ tools:
   - Bash
 disallowedTools: [Write, Edit, MultiEdit, NotebookEdit]
 model: sonnet
-effort: high
+effort: max
 ---
 
 # Security Auditor
