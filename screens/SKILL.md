@@ -26,15 +26,15 @@ allowed-tools:
 > PNG catalog itself lives OUTSIDE the project, under `~/Developer/screens/<project-slug>/` (or
 > `config.output_dir` when set) -- `resolveScreensOutputRoot` in `screens.mjs` resolves it, see
 > `references/config-schema.md` "Output root". The web driver
-> (`screens/references/platform-web.md`, `screens/templates/capture.spec.ts`) is live as of stage b;
+> (`screens/references/platform-web.md`, `screens/templates/capture.spec.ts`) is available;
 > marketing rendering and `index.html` (`screens/templates/marketing.html`, `render-marketing.mjs`,
-> `index.html`) are live as of stage c; the Apple driver (iOS + macOS, XCUITest,
-> `screens/references/platform-apple.md`, `screens/templates/ScreensCatalogTests.swift`) is live as
-> of stage d, including real dedicated-simulator setup in `screens.mjs up`/`down`
+> `index.html`) are available; the Apple driver (iOS + macOS, XCUITest,
+> `screens/references/platform-apple.md`, `screens/templates/ScreensCatalogTests.swift`) is available,
+> including real dedicated-simulator setup in `screens.mjs up`/`down`
 > (`deviceSetupHook` -> `iosDeviceSetup`/`macosDeviceSetup`). The Maestro driver (Android + a
 > Capacitor app's Android build, `screens/references/platform-maestro.md`,
-> `screens/templates/maestro-flow.yaml`, `screens/templates/generate-maestro-flows.mjs`) is live as
-> of stage e, including dedicated-AVD setup in `screens.mjs up`/`down` (`deviceSetupHook` ->
+> `screens/templates/maestro-flow.yaml`, `screens/templates/generate-maestro-flows.mjs`) is
+> available, including dedicated-AVD setup in `screens.mjs up`/`down` (`deviceSetupHook` ->
 > `androidDeviceSetup`). Capacitor iOS is out of scope (platform-apple.md's XCUITest driver covers
 > native iOS only).
 
@@ -110,8 +110,8 @@ First run only (same guard as Phase 1). Dispatch a `general-purpose` subagent (`
 seeder and the platform driver files the plan's "Per-project files" table names
 (`database/seeders/ScreensDemoSeeder.php` or the framework's equivalent, `.screens/web/capture.spec.ts`,
 `.screens/web/playwright.config.ts` (verbatim, no templating, `screens/references/platform-web.md`
-"Invocation"), etc.; driver templates for stages d/e are not present in this repo yet, and when a
-template is missing, the executor writes only the seeder and reports which drivers it deferred). On a PHP
+"Invocation"), etc.; when a template is missing, the executor writes only the seeder and reports
+which drivers it deferred). On a PHP
 project, also instantiate `screens/templates/php/fixed-clock.php` verbatim into
 `.screens/web/fixed-clock.php` (the ini is not scaffolded: `phpFixedClockEnv` generates it at run time into
 the gitignored `.screens/.run/php/zz-screens.ini` with the current root, so git worktrees work; the project's
@@ -198,11 +198,9 @@ orch_state_save PLATFORM   # read back by the promote/down block below
 move to the next platform, no capture attempted. `UP_RESULT=FAIL (...)`: report the reason and run
 `down` before moving on.
 
-Driver step: read `screens/references/platform-web.md` (web, added stage b),
-`screens/references/platform-apple.md` (iOS/macOS, added stage d),
-`screens/references/platform-maestro.md` (Android/Capacitor, stage e); when the reference file does
-not exist yet, report `DRIVER=SKIP (driver added in a later stage)` for that platform and skip
-straight to `down`. On the web platform, run the driver command under `nice -n 10` with `--config
+Driver step: read `screens/references/platform-web.md` (web), `screens/references/platform-apple.md`
+(iOS/macOS) or `screens/references/platform-maestro.md` (Android/Capacitor). On the web platform,
+run the driver command under `nice -n 10` with `--config
 .screens/web/playwright.config.ts` (keeps `test-results/`/`playwright-report/` out of the project
 root, `screens/references/platform-web.md` "Invocation") and pass `--workers=<PLAYWRIGHT_WORKERS>`
 from `up`'s own output line (`min(4, floor(cores/2))`, plan's "Capture efficiency"; the user reported
@@ -278,7 +276,7 @@ node "$SCREENS_BIN" index
 Writes `<output root>/index.html` (embedded JSON + vanilla JS, `screens/templates/index.html`
 instantiated with the current catalog + marketing state, no dependency, opens straight from disk),
 plus `<output root>/catalog.json` and a regenerated `~/Developer/screens/index.html` listing every
-project that has a catalog there (`TOP_INDEX_RESULT=OK projects=<n>`, now also the last run's changed
+project that has a catalog there (`TOP_INDEX_RESULT=OK projects=<n>`, with the last run's changed
 count per project). `INDEX_RESULT=OK path=...`: report that path. `INDEX_RESULT=FAIL (...)`: report
 the reason, the run still completes (the PNGs themselves are unaffected).
 

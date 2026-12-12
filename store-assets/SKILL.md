@@ -82,8 +82,8 @@ panorama, no per-format layout branch:
   centered horizontally in the margin zone. Device choice follows the store format, not the scene:
   `ios-6.9` -> iPhone bezel, `play-phone` -> Android/Pixel bezel (`bin/render.mjs`'s
   `DEVICE_BY_FORMAT`). iPhone bezel color follows the scene's own `background` hex
-  (`IPHONE_COLOR_BY_BG`: navy `#04081f` -> Silver, light `#f7f7f7` -> Black, brand-red `#e0452f` ->
-  Glacier); a `combo` scene's own `ios_color` per phone overrides that. Android has no bezel color
+  (mapping: `IPHONE_COLOR_BY_BG` in `bin/render.mjs`); a `combo` scene's own `ios_color` per phone
+  overrides that. Android has no bezel color
   variants.
 - **ios-ipad-13 (2064x2752)** uses the same grid but a frameless device: the iPad screenshot as a
   rounded rectangle with a shadow, no bezel/status bar (`ipad` in `references/store-specs.md`

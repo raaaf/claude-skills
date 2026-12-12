@@ -206,9 +206,9 @@ orch_state_save SHIP_GATE
 
 Phase 2 is then skipped. The secret scan in Phase 1 and the test gate in Phase 2b still run.
 
-`skipped` is a deliberate up-front choice and is logged as such. `bypassed` stays in the ledger
-vocabulary for older rows, but no path of this skill sets it any more: the audit can no longer be
-declined after the gate fired (the push-guard hook still guards a push without a fresh marker).
+`skipped` is a deliberate up-front choice and is logged as such. Once the gate fired, the audit
+cannot be declined; the push-guard hook guards a push without a fresh marker. `bypassed` appears
+only in older ledger rows.
 
 ## Phase 0.8: Docs Sync
 
@@ -310,7 +310,7 @@ git add -u   # already-staged files stay staged
 Check the staged diff for sensitive files AND for secret-shaped content. The filename grep alone is
 not a secret check: a token pasted into `config/services.php` has an innocent name, and the audit
 marker Phase 2 accepts may be up to 1800s old, so a secret added after that audit ran would reach
-the remote unscanned (2026-09-16 audit, Critical). `pre-checks.sh` scans file CONTENT of every
+the remote unscanned. `pre-checks.sh` scans file CONTENT of every
 changed and staged file with the same patterns `/audit` uses and prints `file:line: pattern-name`
 only, never the value:
 ```bash
@@ -356,7 +356,7 @@ fi
 orch_state_save SHIP_GATE
 ```
 
-If marker missing or stale: no question, invoke the audit skill (`/audit`), then re-check the marker. `SHIP_GATE=passed-after-rerun` on success (not `passed`: the gate DID fire, the ledger must show that, otherwise the ledger reads as a gate that never blocks even when it blocked-and-reran every time; 17 such runs on 2026-08-28). On failure: `SHIP_GATE=blocked`, run the log call (`outcome=audit_failed`), then stop.
+If marker missing or stale: no question, invoke the audit skill (`/audit`), then re-check the marker. `SHIP_GATE=passed-after-rerun` on success (not `passed`: the gate DID fire, the ledger must show that, otherwise the ledger reads as a gate that never blocks even when it blocked-and-reran every time). On failure: `SHIP_GATE=blocked`, run the log call (`outcome=audit_failed`), then stop.
 
 Never silently skip the audit: the only skip is the explicit `--quick` token. Each of these is set in a sourced block ending with `orch_state_save SHIP_GATE` (4a).
 
@@ -438,8 +438,8 @@ Stream output. `SHIP_DEPLOY=executed` if it exits zero. If command exits non-zer
 for c in "$(dirname "${CLAUDE_SKILL_DIR:-/nonexistent}")/audit/bin/lib-orchestrator.sh" "$HOME/.claude/skills/audit/bin/lib-orchestrator.sh"; do [ -f "$c" ] && { . "$c"; break; }; done   # fresh shell per block
 orch_state_load   # DEPLOY_COMMAND, HEALTH_URL from Phase 0
 # CI deploy: the deploy happens in the workflow the push triggered. A health check before that
-# run finishes tests the previous version and reports OK for a deploy that has not happened
-# (run 11, 2026-09-16). Wait for it; `gh run watch` blocks without sleeping. Call this block with
+# run finishes tests the previous version and reports OK for a deploy that has not happened.
+# Wait for it; `gh run watch` blocks without sleeping. Call this block with
 # the Bash tool's timeout at 600000 and re-run it when the tool times out: it re-finds the run.
 CI_STATUS=n/a
 if [ "$DEPLOY_COMMAND" = "ci" ]; then
