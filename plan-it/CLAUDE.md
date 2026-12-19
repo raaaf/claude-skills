@@ -13,6 +13,8 @@ choice, run ledger) live in the root `CLAUDE.md`.
 
 Selection rule (SKILL.md Phase 3): design only for UI/UX surfaces; product only when the feature is new to users or scope is undecided; simplicity only when scope is still open, its cuts are "zur Diskussion" and never auto-applied. The orchestrator runs the git drift check (challengers have no Bash) and passes `DRIFT_OUTPUT` into each briefing.
 
+Dual-use rule: the SKILL.md frontmatter `effort:` also gets text-substituted into the `${CLAUDE_EFFORT}` block in the skill body that sets loop depth (challenge selection, evaluation). Lowering it for cost trades away plan thoroughness, not just model reasoning depth: check the effort table above before changing it.
+
 `/plan-it` carries `effort: high` in its frontmatter, and per the dual-use rule that value is what
 `${CLAUDE_EFFORT}` receives.
 

@@ -200,13 +200,13 @@ Only for visual tasks (the mini-spec's affected files contain a frontend file, o
 screen, page or component) and only after the verdict is APPROVE. Non-visual tasks skip this phase
 silently, no note in the report.
 
-For a web project, pick the browser by the global CLAUDE.md section "Web live walkthroughs: pick the browser"
+For a web project, pick the browser by `~/.claude/rules/web-walkthrough.md` (read it if not in context)
 (first that works: `ardia browse` CLI, then the `chrome-devtools` MCP loaded via `ToolSearch`, else the
 owner clicks from a URL you give). An iOS project needs no browser tools.
 
 - **Web:** start the dev server via the project's own mechanism (`.claude/launch.json` or the
   project's run command) if nothing is serving, and confirm the URL responds before opening a tab.
-- **iOS:** build for the owner's own iPhone and install via `xcrun devicectl` (global CLAUDE.md, "Native live walkthroughs"); never Device Hub. Tell the owner which screen to open.
+- **iOS:** build for the owner's own iPhone and install via `xcrun devicectl` (`~/.claude/rules/apple-native.md`, read it if not in context); never Device Hub. Tell the owner which screen to open.
 
 Step by step, one completed item at a time, with the user's approval before moving to the next:
 
