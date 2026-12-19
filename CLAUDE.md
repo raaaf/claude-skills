@@ -38,7 +38,7 @@ Cross-cutting commands only. Per-skill commands (audit/bin/*.sh, screens CLI, ..
 | `python3 scripts/usage-report.py --days N [--exclude SESSION_ID]` | Weighted token/cost usage report across recent sessions under `~/.claude/projects/` |
 | `bash audit/bin/*.sh`, `. audit/bin/lib-*.sh` | classify-diff, test-lock, affected-tests, test-gate, lib-testrun, worktree-setup/cleanup, test-status, lib-orchestrator, check-fresh-shell, check-docs-claims, run-log: commands and detail in `audit/bin/CLAUDE.md` |
 
-Test commands (every `audit/bin/*.test.sh` and `audit/hooks/*.test.sh` is a single script, no wrapper): `audit/CLAUDE.md`.
+Test commands (every `audit/bin/*.test.sh` and `audit/hooks/*.test.sh` is a single script, no wrapper): `audit/bin/CLAUDE.md`, `audit/hooks/CLAUDE.md`.
 
 ## Conventions
 
