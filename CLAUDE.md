@@ -36,17 +36,7 @@ Cross-cutting commands only. Per-skill commands (audit/bin/*.sh, screens CLI, ..
 |---|---|
 | `bash ~/.claude/hooks/sync-skills.sh` | Symlink every skill of both repos into `~/.claude/skills/`, never copies; runs on every session Stop |
 | `python3 scripts/usage-report.py --days N [--exclude SESSION_ID]` | Weighted token/cost usage report across recent sessions under `~/.claude/projects/` |
-| `bash audit/bin/classify-diff.sh [--paths]` | Emit `DIFF_CLASS=prose\|code` for the current diff. Drives `/audit`'s prose gate and `/ship`'s marker-delta check; fails open to `code` |
-| `bash audit/bin/test-lock.sh [--cached] <cmd...>` \| `--cmd "<string>"` | Serialize test runs across parallel fix agents/verifiers (mkdir spinlock under `--git-common-dir`; 15min TTL; a linked worktree with `test-isolation: worktree` in `.claude/ship.md` locks on its own git dir, `test-isolation: process` (every run has its own DB) takes no repo lock except for a simulator destination, `TEST_LOCK_KEY=common` forces the shared one). `--cached` = full suite: admitted as a `suite` (`xcode` when it calls xcodebuild) run, stall-watched with one restart, and a green flake-free run on an identical tree is reused for 30 min (`TEST_CACHE_HIT <key>`, shared by `/audit`, `/ship`, `deploy <app> test`). Used by `/audit`, `/delegate`, `/ship` and the `deploy <app> test` gate (`~/.local/bin/deploy`) |
-| `bash audit/bin/affected-tests.sh <root> <base_ref> <test_command>` | `/audit` Phase 4's test selection: prints `AFFECTED=run` + `AFFECTED_CMD` (changed tests plus tests named after changed sources), `none`, or `full` (fallback: unsupported runner, config/lockfile/test-helper/migration change, >25 files). The full suite runs only in `/ship` and `deploy <app> test` |
-| `bash audit/bin/test-gate.sh slot-acquire <app> \| slot-release <pid> \| run <test-cmd> <file-cmd>` | Helper of `deploy <app> test`: `slot-acquire`/`slot-release` are thin wrappers over `lib-testrun.sh` admission (two suites at once, a third waits up to 900 s; the old single `full-suite.slot` is gone); `run` reruns red browser files once, logging flakes to `~/.local/state/claude/test-flakes.jsonl`. Detail: `audit/CLAUDE.md` |
-| `. audit/bin/lib-testrun.sh` | Test-run infrastructure (`tr_` functions, bash 3.2): ticket store in `~/.local/state/claude/runs`, admission (xcode ceiling 2, suite ceiling 2, global 3, memory-pressure rule, staggered), stall watchdog with one restart, process-tree kill, result cache, test-DB registry, `tr_worktree_cleanup <toplevel>`. Events: `test-events.jsonl` plus `TESTRUN <event>` lines on stderr. `TESTRUN_DISABLE=1` restores the pre-lib behaviour. Detail: `audit/CLAUDE.md` |
-| `bash audit/bin/worktree-setup.sh <worktree> <main>` \| `bash audit/bin/worktree-cleanup.sh <worktree>` | Shared worktree lifecycle: setup (.env, cloned or installed vendor/node_modules, public/build; no-op for Swift repos) before work, cleanup (process groups of its test runs, registered test DBs, worktree, branch; refuses on uncommitted or unpushed work) after. Used by `/worktree` and the Feierabend daemon. Detail: `audit/CLAUDE.md` |
-| `bash audit/bin/test-status.sh [--reap [--scope DIR]]` | Lists running test runs (project, class, state, age, progress age); `--reap` kills process groups whose wrapper died and aged `playwright run-server` orphans inside the scope. Install: `ln -s <skills>/audit/bin/test-status.sh ~/.local/bin/test-status` |
-| `. audit/bin/lib-orchestrator.sh` | Orchestrator prologue every skill sources; values cross Bash blocks only via `orch_state_save`/`orch_state_load`. bash 3.2. Function list: `audit/CLAUDE.md` |
-| `bash audit/bin/check-fresh-shell.sh [root]` | Finds Bash blocks calling `orch_*` without sourcing the lib, or reading an unset state variable. Detail: `audit/CLAUDE.md` |
-| `bash audit/bin/check-docs-claims.sh [root]` | Mechanical doc-drift check: CLAUDE.md/README.md/`*/SKILL.md` claims verified against disk |
-| `bash audit/bin/run-log.sh --start --skill <name>` \| `... --outcome <str> [...]` | Appends one terminal-outcome JSON line to `$HOME/.local/state/claude/skill-runs.jsonl`. Used by `/audit`, `/plan-it`, `/delegate`, `/ship` |
+| `bash audit/bin/*.sh`, `. audit/bin/lib-*.sh` | classify-diff, test-lock, affected-tests, test-gate, lib-testrun, worktree-setup/cleanup, test-status, lib-orchestrator, check-fresh-shell, check-docs-claims, run-log: commands and detail in `audit/bin/CLAUDE.md` |
 
 Test commands (every `audit/bin/*.test.sh` and `audit/hooks/*.test.sh` is a single script, no wrapper): `audit/CLAUDE.md`.
 
@@ -88,7 +78,9 @@ subagents, see Conventions).
 | `/readiness` | inherit (session model) | Read-only production-readiness audit: Explore agents per checklist group, orchestrator verifies and writes one collection + plan per app and an index |
 | `/hooked` | inherit (session model) | Read-only habit and retention audit against a six-step framework: Explore agents per app, orchestrator verifies, one findings file per app plus one /plan-it-ready package file per gap with a code-and-metric validation contract; `--verify` re-checks after implementation |
 | `/store-assets` | inherit (session model) | App Store / Play Store screenshot stills from a project's own app screens + config: real device bezels, fixed headline/device grid, two-phone hero composition |
-| `/worktree` | inherit (session model) | Parallel git worktrees: `new` enters one and runs `worktree-setup.sh`, `rm` runs `worktree-cleanup.sh`. Added to this repo 2026-11-05; the copy in `~/.claude/skills/worktree` was unversioned until then |
+| `/field-test` | inherit (session model) | Unattended QA pass over one repo: responsive widths, touch, Slow 3G (web) and Dynamic Type, dark mode, throttled backend (iOS); fixes on a local branch, one commit per fix, before/after PNGs, incremental `report.md` |
+
+`/worktree` is not in this repo: it lives only as the unversioned directory `~/.claude/skills/worktree` (no `worktree/SKILL.md` here).
 
 ## Effort levels
 
@@ -138,6 +130,7 @@ there is read; everything else stays here.
 
 | File | Covers |
 |---|---|
+| `audit/bin/CLAUDE.md` | Commands of the audit/bin scripts: classify-diff, test-lock, affected-tests, test-gate, lib-testrun, worktree-setup/cleanup, test-status, lib-orchestrator, check-fresh-shell, check-docs-claims, run-log |
 | `audit/CLAUDE.md` | `/audit` architecture and evidence, `audit/bin/*.sh` commands, gotchas, self-audit context |
 | `plan-it/CLAUDE.md` | Effort table, plan template contract |
 | `ship/CLAUDE.md` | Docs-sync-before-commit phase |
