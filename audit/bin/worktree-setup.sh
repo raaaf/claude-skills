@@ -6,7 +6,7 @@
 #
 # Usage: worktree-setup.sh <worktree> <main-checkout>
 # Exit:  0 ok (also nothing to do), 1 a step failed (one line `worktree-setup: FAILED ...` on stderr), 2 usage.
-# Env (tests): WTSETUP_COMPOSER (composer) WTSETUP_NPM (npm) WTSETUP_BUN (bun)
+# Env (tests): WTSETUP_COMPOSER (composer) WTSETUP_NPM (npm) WTSETUP_BUN (bun) WTSETUP_PNPM (pnpm)
 #
 # Per app dir: the worktree root plus every nested dir (depth <= 3) that has composer.json or package.json, so a
 # repo with `backend/` or `app/` is covered. Mobile projects (package.json with expo, react-native or capacitor)
@@ -16,6 +16,7 @@
 #                 by `composer install` (a no-op when in sync); else `composer install`. A symlink is never used.
 #   node_modules  (a nested folder only when the main checkout installed it too) clone when the lockfile (package-lock.json, bun.lock, yarn.lock) is identical, else `npm ci`
 #                 (`bun install --frozen-lockfile`, `yarn install --frozen-lockfile`).
+#                 A pnpm workspace (pnpm-lock.yaml at the root) gets one `pnpm install --frozen-lockfile` at the root only.
 #   public/build  clone of main's build when its lockfile, resources/ and the vite/tailwind/postcss configs are
 #                 identical and the build is newer than every source, else `npm run build` (vite projects).
 # The test database needs no step: the project's test bootstrap creates `<base>_<slug>` and registers it in
@@ -27,7 +28,7 @@ set -u
 WT=${1:-}; MAIN=${2:-}
 [ -n "$WT" ] && [ -n "$MAIN" ] && [ -d "$WT" ] && [ -d "$MAIN" ] || { echo "usage: worktree-setup.sh <worktree> <main-checkout>" >&2; exit 2; }
 WT=$(cd "$WT" && pwd -P); MAIN=$(cd "$MAIN" && pwd -P)
-COMPOSER=${WTSETUP_COMPOSER:-composer}; NPM=${WTSETUP_NPM:-npm}; BUN=${WTSETUP_BUN:-bun}
+COMPOSER=${WTSETUP_COMPOSER:-composer}; NPM=${WTSETUP_NPM:-npm}; BUN=${WTSETUP_BUN:-bun}; PNPM=${WTSETUP_PNPM:-pnpm}
 DONE=""
 
 fail() { echo "worktree-setup: FAILED $1 in ${REL:-.}: $2" >&2; exit 1; }
@@ -63,6 +64,17 @@ setup_dir() {  # <rel dir, "" for the root>
       ( cd "$w" && run "composer install" "$COMPOSER" install --no-interaction --quiet ) || exit 1
       note "composer install"
     fi
+  fi
+
+  # pnpm workspace: the lockfile lives at the root only and one install covers every package, so no package gets npm.
+  # The build step below is for Laravel apps, so it is skipped here too.
+  if [ -f "$WT/pnpm-lock.yaml" ]; then
+    if [ -z "$rel" ] && [ ! -d "$w/node_modules" ]; then
+      ( cd "$w" && run "pnpm install" "$PNPM" install --frozen-lockfile ) || exit 1
+      note "node_modules installed (pnpm)"
+    fi
+    REL=""
+    return 0
   fi
 
   # A nested tool folder that the main checkout never installed (scripts/, an MCP helper) is not part of the tests: skipped.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pins worktree-setup.sh with fake composer/npm/bun that only log their calls. Temp dirs only.
+# Pins worktree-setup.sh with fake composer/npm/bun/pnpm that only log their calls. Temp dirs only.
 # Usage: bash audit/bin/worktree-setup.test.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -9,7 +9,7 @@ trap 'rm -rf "$TMP"' EXIT
 FAIL=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected [$2] got [$3]"; FAIL=$((FAIL + 1)); fi; }
 
-for t in composer npm bun; do
+for t in composer npm bun pnpm; do
   cat > "$TMP/fake-$t" <<EOF
 #!/bin/bash
 echo "$t \$*" >> "$TMP/calls.log"
@@ -18,11 +18,12 @@ if [ "$t" = npm ] && [ "\$1" = run ]; then mkdir -p public/build && echo '{}' > 
 if [ "$t" = npm ] && [ "\$1" = ls ] && [ -n "\${FAKE_NPM_LS_FAIL:-}" ]; then exit 1; fi
 if [ "$t" = npm ] && [ "\$1" = ci ]; then mkdir -p node_modules; fi
 if [ "$t" = composer ] && [ "\$1" = install ]; then mkdir -p vendor && : > vendor/autoload.php; fi
+if [ "$t" = pnpm ] && [ "\$1" = install ]; then mkdir -p node_modules; fi
 exit 0
 EOF
   chmod +x "$TMP/fake-$t"
 done
-export WTSETUP_COMPOSER="$TMP/fake-composer" WTSETUP_NPM="$TMP/fake-npm" WTSETUP_BUN="$TMP/fake-bun"
+export WTSETUP_COMPOSER="$TMP/fake-composer" WTSETUP_NPM="$TMP/fake-npm" WTSETUP_BUN="$TMP/fake-bun" WTSETUP_PNPM="$TMP/fake-pnpm"
 calls() { grep -c "$1" "$TMP/calls.log" 2>/dev/null; true; }
 setup() { : > "$TMP/calls.log"; bash "$SETUP" "$1" "$2" >"$TMP/out" 2>"$TMP/err"; echo $?; }
 
@@ -82,6 +83,15 @@ check "an uninstalled nested tool folder is no work" "0 0" "$(setup "$W" "$M6") 
 W="$TMP/w9"; M5="$TMP/main5"; mkdir -p "$W/ios" "$M5"; echo '{"dependencies":{"@capacitor/core":"1"}}' > "$W/package.json"; echo '{}' > "$W/composer.json"; echo K=2 > "$M5/.env"
 setup "$W" "$M5" >/dev/null
 check "a composer app with capacitor in package.json still gets set up" "K=2" "$(cat "$W/.env" 2>/dev/null)"
+
+# a pnpm workspace: one frozen install at the root, no npm for the workspace packages, no Laravel build step
+M7="$TMP/main7"; mkdir -p "$M7/node_modules" "$M7/apps/web/node_modules" "$M7/packages/lib"; echo K=7 > "$M7/.env"
+echo '{}' > "$M7/package.json"; echo pl1 > "$M7/pnpm-lock.yaml"; echo '{"scripts":{"build":"vite build"}}' > "$M7/apps/web/package.json"
+echo 'export default {}' > "$M7/apps/web/vite.config.ts"; echo '{}' > "$M7/packages/lib/package.json"
+W="$TMP/w11"; mkdir -p "$W"; cp -R "$M7/apps" "$M7/packages" "$M7/package.json" "$M7/pnpm-lock.yaml" "$W/"; rm -rf "$W/apps/web/node_modules"
+check "pnpm workspace: exit 0" "0" "$(setup "$W" "$M7")"
+check "pnpm workspace: one frozen install at the root, npm never called" "1 0 yes" "$(calls 'pnpm install --frozen-lockfile') $(calls '^npm') $([ -d "$W/node_modules" ] && echo yes)"
+check "pnpm workspace: second run is idempotent" "0 0" "$(setup "$W" "$M7") $(calls .)"
 
 # failure: one line on stderr, non-zero
 W="$TMP/w8"; clone "$W"; echo lock9 > "$W/composer.lock"
