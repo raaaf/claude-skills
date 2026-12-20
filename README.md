@@ -10,7 +10,7 @@ Built and maintained by [Rafael Alex](https://rafaelalex.de).
 |---|---|
 | `/audit` | Reviews your uncommitted and unpushed changes like a PR before a push: deterministic checks, the built-in `/code-review`, one fix round, then the push is unlocked. |
 | `/plan-it` | Interviews you, writes an executor-grade plan that ends in a /delegate-ready spec, challenges it (architecture and risk always; product, design, simplicity when the plan calls for them), then continues into `/delegate` in the same turn unless the plan has an open question, an unmet prerequisite or an outward-facing first step. `execute` runs it in a worktree and reviews the result. |
-| `/delegate` | Default way to implement: the session model writes a mini-spec, Sonnet builds it, the session model reviews the diff. |
+| `/delegate` | Default way to implement: the session model writes a mini-spec, Sonnet builds it, the session model reviews the diff. When the review corrected a wrong assumption, the lesson is kept as a test or a rule line in the nearest `CLAUDE.md`. |
 | `/ship` | Docs sync, commit, audit gate, push, deploy, verify. |
 | `/screens` | Builds and maintains a complete screenshot catalog of every view in every state, plus App-Store marketing renders. Incremental after the first run. |
 | `/readiness` | Read-only production-readiness audit of one or more repos against a grouped checklist (auth, data, security, ops, tests, billing, AI, UX, legal pages, metadata and sharing images): parallel Explore agents per area, high-severity claims verified by the orchestrator, one collection-and-plan file per app plus an index. Fixes come later per package via `/delegate`. |

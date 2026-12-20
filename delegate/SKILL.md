@@ -177,7 +177,7 @@ fi
 
 | Verdict | Action |
 |---|---|
-| APPROVE | First stop the executor explicitly: `SendMessage` to it with "APPROVED. Stop now: no further edits, test runs, or process kills." and wait for its acknowledgement before anything else runs in this tree. An executor that is not told to stop can keep running into a following `/audit` and kill its test processes. Then the result report to the user (below). No commit — committing stays with the user (or /ship). |
+| APPROVE | Run Phase 5.5 (lesson capture) first when its trigger holds. Then stop the executor explicitly: `SendMessage` to it with "APPROVED. Stop now: no further edits, test runs, or process kills." and wait for its acknowledgement before anything else runs in this tree. An executor that is not told to stop can keep running into a following `/audit` and kill its test processes. Then the result report to the user (below). No commit — committing stays with the user (or /ship). |
 | REVISE | SendMessage to the SAME executor with a concrete finding ("criterion 3 red: X; api.ts:90 swallows the error — result pattern per spec"). Max 2 rounds, then BLOCK. |
 | BLOCK | Changes in the working tree: `git checkout` the affected files after asking the user, or leave them + finding. Finding + corrected spec to the user. |
 
@@ -191,8 +191,19 @@ bash "$AUDIT_BIN/oracle-lock.sh" clear --run "${ORACLE_RUN_ID:-none}"   # drop t
 ORACLE_EXPECTED=0
 orch_state_save ORACLE_EXPECTED
 orch_run_log --skill delegate --outcome "{APPROVE|BLOCK}" \
-  --counts "revision_rounds={N},oracle={used|fallback|skipped},mutate={OK|SKIP|TIMEOUT|ERROR|none},survivors={N}"
+  --counts "revision_rounds={N},oracle={used|fallback|skipped},mutate={OK|SKIP|TIMEOUT|ERROR|none},survivors={N},capture={test|rule|doc|reported|none|failed}"
 ```
+
+## Phase 5.5: Lesson capture (APPROVE only, when the run corrected a wrong belief)
+
+Runs between the APPROVE verdict and the executor stop message, only when a REVISE round, the oracle,
+`check-silencing.sh` or a mutation survivor caught a defect built on a wrong assumption, or Phase 1
+found a doc or `CLAUDE.md` rule that is wrong. A run that went as planned skips it silently. Bar:
+write only if a future agent would likely repeat the mistake without a record. Cheapest form that
+holds wins: report a two-ways-to-do-it consolidation as follow-up, else a test, else one bullet in
+the nearest existing `CLAUDE.md`, or fix the wrong doc itself. One lesson per run, written by the
+executor via one `SendMessage`, verified by you, never blocking the APPROVE. Procedure:
+`references/capture.md` (read it when the trigger holds).
 
 ## Phase 6: Live walkthrough (visual tasks only)
 
@@ -225,6 +236,7 @@ Verdict: APPROVE ({N} revision rounds)
 Changed: {files with 1-line what}
 Verified: {command → result, per done criterion}
 Executor NOTES: {if relevant}
+Captured: {test path | CLAUDE.md path: rule | doc fix path | reported: consolidation | none}
 Visual: {live walkthrough outcome per item, or omit the line for non-visual tasks}
 Open: {nothing | deliberately deferred with reason}
 ```
