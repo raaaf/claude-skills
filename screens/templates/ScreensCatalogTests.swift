@@ -321,11 +321,15 @@ final class ScreensCatalogTests: XCTestCase {
         attachScreenshot(screenshot, filename: filename)
         #else
         let url = URL(fileURLWithPath: dir).appendingPathComponent(filename)
+        // The screenshot is already taken; the box sidecar describes exactly these PNG bytes.
+        let png = screenshot.pngRepresentation
         do {
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-            try screenshot.pngRepresentation.write(to: url)
+            try png.write(to: url)
+            BoxCollector.write(app: app, png: png, beside: url)
         } catch {
             attachScreenshot(screenshot, filename: filename)
+            BoxCollector.sidecar(app: app, png: png).map { attachBoxes($0, filename: filename) }
         }
         #endif
     }
@@ -337,6 +341,15 @@ final class ScreensCatalogTests: XCTestCase {
     private func attachScreenshot(_ screenshot: XCUIScreenshot, filename: String) {
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = filename
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// Box sidecar delivered the same way as its PNG: named `<png name>.boxes.json`, so the
+    /// xcresult export (`*.boxes.json` filter) lands it next to the PNG.
+    private func attachBoxes(_ json: Data, filename: String) {
+        let attachment = XCTAttachment(data: json, uniformTypeIdentifier: "public.json")
+        attachment.name = filename + ".boxes.json"
         attachment.lifetime = .keepAlways
         add(attachment)
     }

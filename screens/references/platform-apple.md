@@ -10,6 +10,7 @@ instantiated into the project's UI test target (Phase 2 scaffold).
 - [Launch-arg vocabulary reuse](#launch-arg-vocabulary-reuse)
 - [XcodeGen target addition](#xcodegen-target-addition)
 - [Invocation](#invocation)
+- [Box sidecars](#box-sidecars)
 - [Unattended refresh (`screens.mjs refresh`)](#unattended-refresh-screensmjs-refresh)
 - [Filtering](#filtering)
 - [Determinism notes](#determinism-notes)
@@ -157,6 +158,28 @@ of `{testIdentifier, attachments: [{exportedFileName, suggestedHumanReadableName
 `.screens/.build/macos/`, and `down`'s existing `.screens/.build/<platform>` removal (the same disk
 guard cleanup that deletes the derivedDataPath) deletes it along with everything else under that
 directory.
+
+## Box sidecars
+
+Next to every iOS catalog PNG the test writes `<png>.boxes.json`, collected by
+`screens/templates/BoxCollector.swift`, which is copied next to `ScreensCatalogTests.swift` in the
+UI test target (XcodeGen picks it up from the source folder; run `xcodegen generate` afterwards).
+macOS captures get no sidecar. Format, `pngSha256` and `promote` behaviour are the web ones
+(`platform-web.md` "Box sidecars"), with these differences:
+
+- The screenshot is taken first, then one `app.snapshot()` tree is read. Coordinates are PNG
+  pixels (screenshot pixel width divided by the window frame width).
+- `components`: cells, buttons, images, text inputs, toolbars, dialogs, and elements with an
+  accessibility identifier. `id` is the identifier or an element-type path, `kind` is one of
+  list-row, button, image, form, toolbar, dialog, card.
+- `chrome`: `status-bar`, `tab-bar`, and navigation bars as `sticky-header`. The status bar is not
+  in the app tree: its height is the navigation bar's top edge, without one a value per device
+  class.
+- `text`: static texts with their boxes.
+- The collector times itself and switches off for the rest of the run after the first collection
+  slower than 2 s. A failure only skips the sidecar.
+- If the direct write fails, PNG and sidecar become `XCTAttachment`s. `macos-export` reads the
+  macOS result bundle only, so iOS attachments are not exported automatically.
 
 ## Unattended refresh (`screens.mjs refresh`)
 
