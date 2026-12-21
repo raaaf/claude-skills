@@ -558,8 +558,8 @@ function macosDeviceSetup(root, runner = defaultRunner) {
 // UI-hierarchy/debug-description/video attachments XCUITest itself
 // records on every run (verified live: 27 attachments for 2 screenshots
 // without the filter).
-function xcresultExportAttachmentsArgs(resultBundlePath, outputPath) {
-  return ['xcresulttool', 'export', 'attachments', '--path', resultBundlePath, '--output-path', outputPath, '--filter', '*.png'];
+function xcresultExportAttachmentsArgs(resultBundlePath, outputPath, filter = '*.png') {
+  return ['xcresulttool', 'export', 'attachments', '--path', resultBundlePath, '--output-path', outputPath, '--filter', filter];
 }
 
 // xcresulttool's own export manifest.json never names an exported file
@@ -583,14 +583,16 @@ function stripXcresultSuffix(suggestedName) {
 // into `{exportedFileName -> incomingFilename}` pairs for every `.png`
 // attachment, so `cmdMacosExport` never has to re-derive xcresulttool's
 // naming convention itself.
-function mapXcresultExportToIncoming(manifestJson) {
+function mapXcresultExportToIncoming(manifestJson, ext = '.png') {
   const out = {};
   for (const testEntry of manifestJson || []) {
     for (const attachment of testEntry.attachments || []) {
       const exportedFileName = attachment.exportedFileName;
       const suggestedName = attachment.suggestedHumanReadableName;
-      if (!exportedFileName || !suggestedName || !suggestedName.endsWith('.png')) continue;
-      out[exportedFileName] = stripXcresultSuffix(suggestedName);
+      if (!exportedFileName || !suggestedName) continue;
+      const incomingName = stripXcresultSuffix(suggestedName);
+      if (!incomingName.endsWith(ext)) continue;
+      out[exportedFileName] = incomingName;
     }
   }
   return out;
@@ -628,6 +630,16 @@ function cmdMacosExport(args, root = process.cwd(), runner = defaultRunner) {
     if (!existsSync(src)) continue;
     renameSync(src, join(incomingDir, incomingFilename));
     moved++;
+  }
+  // Box sidecars (`<png>.boxes.json`) are separate attachments and need
+  // their own filtered export; a failure here only loses the sidecars.
+  const boxesExportDir = join(root, '.screens/.build/macos/_export_boxes');
+  rmSync(boxesExportDir, { recursive: true, force: true });
+  const boxesRes = runner('xcrun', xcresultExportAttachmentsArgs(resultBundlePath, boxesExportDir, '*.boxes.json'), {});
+  const boxesManifest = boxesRes.status === 0 ? readJson(join(boxesExportDir, 'manifest.json'), null) : null;
+  for (const [exportedFileName, incomingFilename] of Object.entries(boxesManifest ? mapXcresultExportToIncoming(boxesManifest, BOXES_SUFFIX) : {})) {
+    const src = join(boxesExportDir, exportedFileName);
+    if (existsSync(src)) renameSync(src, join(incomingDir, incomingFilename));
   }
   lines.push(`MACOS_EXPORT_RESULT=OK moved=${moved}`);
   return lines;
@@ -1641,6 +1653,51 @@ function parseAeCount(stderr) {
   return m ? parseFloat(m[1]) : NaN;
 }
 
+// Box sidecars (auto-crops plan, step 0): `<png>.boxes.json` sits next to
+// its PNG and carries `pngSha256`, the sha256 of the PNG it describes. It
+// travels with the PNG through promote, `_history` and `_removed`; a
+// tolerated (kept) PNG keeps its old sidecar.
+const BOXES_SUFFIX = '.boxes.json';
+
+function boxesPathFor(pngPath) {
+  return pngPath + BOXES_SUFFIX;
+}
+
+// Parsed sidecar of a PNG, or null when it is missing, unparseable or
+// describes other bytes (sha256 mismatch).
+function readBoxes(pngPath) {
+  try {
+    const boxes = JSON.parse(readFileSync(boxesPathFor(pngPath), 'utf8'));
+    if (!boxes || typeof boxes.pngSha256 !== 'string') return null;
+    const sha = createHash('sha256').update(readFileSync(pngPath)).digest('hex');
+    return boxes.pngSha256 === sha ? boxes : null;
+  } catch {
+    return null;
+  }
+}
+
+// Moves `<from>.boxes.json` to `<to>.boxes.json` when it exists.
+function moveSidecar(fromPng, toPng) {
+  const src = boxesPathFor(fromPng);
+  if (!existsSync(src)) return;
+  mkdirSync(dirname(toPng), { recursive: true });
+  renameSync(src, boxesPathFor(toPng));
+}
+
+// Copies the incoming sidecar next to `targetPath` when it matches `hash`.
+function adoptSidecar(incomingPath, targetPath, hash) {
+  const src = boxesPathFor(incomingPath);
+  if (!existsSync(src)) return;
+  try {
+    const boxes = JSON.parse(readFileSync(src, 'utf8'));
+    if (boxes && boxes.pngSha256 === hash) copyFileSync(src, boxesPathFor(targetPath));
+  } catch { /* unparseable sidecar: none is kept */ }
+}
+
+function discardSidecar(incomingPath) {
+  rmSync(boxesPathFor(incomingPath), { force: true });
+}
+
 // Byte-hash compare: an unchanged sha256 leaves the target file untouched
 // (mtime included). A differing hash is not automatically `changed`
 // (revised 2026-09-24, plan's Incremental rule: headless Chromium font
@@ -1665,6 +1722,10 @@ function promoteFile(incomingPath, targetPath, prevHash, opts = {}) {
   const buf = readFileSync(incomingPath);
   const hash = createHash('sha256').update(buf).digest('hex');
   if (prevHash && hash === prevHash && existsSync(targetPath)) {
+    // Same bytes: the incoming sidecar describes this very PNG, so it only
+    // fills a gap (a catalog captured before sidecars existed).
+    if (!readBoxes(targetPath)) adoptSidecar(incomingPath, targetPath, hash);
+    discardSidecar(incomingPath);
     return { changed: false, hash, tolerated: false };
   }
   if (prevHash && existsSync(targetPath) && hasCompare) {
@@ -1673,6 +1734,9 @@ function promoteFile(incomingPath, targetPath, prevHash, opts = {}) {
     const ae = parseAeCount(stderr);
     const maxAe = diffTolerance * width * height;
     if (!Number.isNaN(ae) && ae <= maxAe) {
+      // The kept PNG keeps its old sidecar; the new one describes bytes
+      // that are not written.
+      discardSidecar(incomingPath);
       return { changed: false, hash: prevHash, tolerated: true };
     }
   }
@@ -1680,10 +1744,14 @@ function promoteFile(incomingPath, targetPath, prevHash, opts = {}) {
   if (prevHash && existsSync(targetPath) && historyPath) {
     mkdirSync(dirname(historyPath), { recursive: true });
     renameSync(targetPath, historyPath);
+    moveSidecar(targetPath, historyPath);
     historized = true;
   }
   mkdirSync(dirname(targetPath), { recursive: true });
   writeFileSync(targetPath, buf);
+  rmSync(boxesPathFor(targetPath), { force: true });
+  adoptSidecar(incomingPath, targetPath, hash);
+  discardSidecar(incomingPath);
   return { changed: true, hash, tolerated: false, historized };
 }
 
@@ -1739,6 +1807,7 @@ function moveRemovedEntries(root, manifestIds, state, dateStr = todayStr(), onMo
       const dest = join(outputRoot, '_removed', dateStr, rel);
       mkdirSync(dirname(dest), { recursive: true });
       renameSync(src, dest);
+      moveSidecar(src, dest);
       onMove(id, rel);
     }
     delete state.entries[id];
@@ -1816,7 +1885,9 @@ function enforceHistoryRetention(outputRoot, config, currentRunId, touchedRelPat
     const versions = historyVersionsFor(outputRoot, relPath);
     const excess = versions.length - keep;
     for (let i = 0; i < excess; i++) {
-      rmSync(join(outputRoot, versions[i].path.split('/').join(sep)), { force: true });
+      const old = join(outputRoot, versions[i].path.split('/').join(sep));
+      rmSync(old, { force: true });
+      rmSync(boxesPathFor(old), { force: true });
     }
   }
 
@@ -2056,6 +2127,7 @@ function cmdMigrateLayout(_args, root = process.cwd()) {
         const newPath = join(outputRoot, relPath);
         mkdirSync(dirname(newPath), { recursive: true });
         renameSync(oldPath, newPath);
+        moveSidecar(oldPath, newPath);
         moved++;
         lines.push(`MIGRATE_MOVED ${entry.id} ${filename} -> ${relPath}`);
       }
@@ -3116,6 +3188,7 @@ export {
   defaultCompareRunner,
   parseAeCount,
   promoteFile,
+  readBoxes,
   deviceClassFor,
   parseCaptureFilename,
   buildScreenshotPath,

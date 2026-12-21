@@ -8,7 +8,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, statSync, readdirSync } from 'node:fs';
 import { join, basename, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -77,6 +77,7 @@ import {
   computeSeedFingerprint,
   readPngDimensions,
   promoteFile,
+  readBoxes,
   deviceClassFor,
   buildScreenshotPath,
   parseCaptureFilename,
@@ -2804,4 +2805,118 @@ test('iosDriverCommand: ${PROJECT_ROOT} in ios.project and ios.workspace is expa
   const run = (ios) => iosDriverCommand('/r', { ios }, { udid: 'U', derivedData: '/d', projectRoot: '/r', entryIds: ['a'], theme: 'light' });
   assert.ok(run({ scheme: 'S', ui_test_target: 'T', project: '${PROJECT_ROOT}/A.xcodeproj' }).args.includes('/r/A.xcodeproj'));
   assert.ok(run({ scheme: 'S', ui_test_target: 'T', workspace: '${PROJECT_ROOT}/A.xcworkspace' }).args.includes('/r/A.xcworkspace'));
+});
+
+// --- box sidecars (`<png>.boxes.json`) travel with their PNG ------------------
+
+const sha256Of = (buf) => createHash('sha256').update(buf).digest('hex');
+
+function writeSidecar(root, pngRel, buf, extra = {}) {
+  writeFile(root, `${pngRel}.boxes.json`, JSON.stringify({ v: 1, pngSha256: sha256Of(buf), components: [], chrome: [], ...extra }));
+}
+
+function boxesFixture() {
+  const root = fixture();
+  writeJson(join(root, '.screens/config.json'), { output_dir: '${PROJECT_ROOT}/screenshots', platforms: ['web'], global_sources: [] });
+  writeJson(join(root, '.screens/manifest.json'), {
+    entries: [{ id: 'entry', platform: 'web', area: 'area', view: 'entry', sources: [] }],
+  });
+  return root;
+}
+
+const BOX_REL = 'web/1440x900/area/entry/filled__guest__light.png';
+const BOX_INCOMING = '.screens/.incoming/web/entry__filled__guest__1440x900__light.png';
+
+test('readBoxes: returns the sidecar, null on missing file, parse error or sha mismatch', () => {
+  const root = fixture();
+  const png = fakePng(10, 10, 'a');
+  writeFile(root, 'a.png', png);
+  assert.equal(readBoxes(join(root, 'a.png')), null, 'missing sidecar');
+  writeSidecar(root, 'a.png', png, { marker: 1 });
+  assert.equal(readBoxes(join(root, 'a.png')).marker, 1);
+  writeSidecar(root, 'a.png', fakePng(10, 10, 'other'));
+  assert.equal(readBoxes(join(root, 'a.png')), null, 'sha mismatch');
+  writeFile(root, 'a.png.boxes.json', '{not json');
+  assert.equal(readBoxes(join(root, 'a.png')), null, 'parse error');
+});
+
+test('promote: new PNG brings its sidecar along; a changed PNG moves the old sidecar to _history', () => {
+  const root = boxesFixture();
+  const v1 = fakePng(1000, 1000, 'a');
+  writeFile(root, BOX_INCOMING, v1);
+  writeSidecar(root, BOX_INCOMING, v1, { marker: 'v1' });
+  cmdPromote(['--platform', 'web'], root);
+  assert.equal(readBoxes(join(root, 'screenshots', BOX_REL)).marker, 'v1');
+  assert.ok(!existsSync(join(root, `${BOX_INCOMING}.boxes.json`)), 'incoming sidecar consumed');
+
+  const v2 = fakePng(1000, 1000, 'b');
+  writeFile(root, BOX_INCOMING, v2);
+  writeSidecar(root, BOX_INCOMING, v2, { marker: 'v2' });
+  cmdPromote(['--platform', 'web'], root);
+  assert.equal(readBoxes(join(root, 'screenshots', BOX_REL)).marker, 'v2');
+  const runId = readdirSync(join(root, 'screenshots/_history'))[0];
+  const hist = join(root, 'screenshots/_history', runId, BOX_REL);
+  assert.equal(readBoxes(hist).marker, 'v1', 'old sidecar sits next to the old PNG');
+});
+
+test('promote: a changed PNG without a (valid) incoming sidecar leaves no stale sidecar', () => {
+  const root = boxesFixture();
+  const v1 = fakePng(1000, 1000, 'a');
+  writeFile(root, BOX_INCOMING, v1);
+  writeSidecar(root, BOX_INCOMING, v1);
+  cmdPromote(['--platform', 'web'], root);
+  const v2 = fakePng(1000, 1000, 'b');
+  writeFile(root, BOX_INCOMING, v2);
+  writeSidecar(root, BOX_INCOMING, v1); // describes other bytes
+  cmdPromote(['--platform', 'web'], root);
+  assert.ok(!existsSync(join(root, 'screenshots', `${BOX_REL}.boxes.json`)));
+});
+
+test('promoteFile: tolerated PNG keeps its old sidecar and the new one is discarded', () => {
+  const root = fixture();
+  const oldBuf = fakePng(1000, 1000, 'a');
+  const newBuf = fakePng(1000, 1000, 'b');
+  writeFile(root, 'incoming/entry__filled.png', newBuf);
+  writeSidecar(root, 'incoming/entry__filled.png', newBuf, { marker: 'new' });
+  writeFile(root, 'screenshots/filled.png', oldBuf);
+  writeSidecar(root, 'screenshots/filled.png', oldBuf, { marker: 'old' });
+  const { tolerated } = promoteFile(
+    join(root, 'incoming/entry__filled.png'), join(root, 'screenshots/filled.png'), sha256Of(oldBuf),
+    { hasCompare: true, compareRunner: () => ({ stderr: '50' }) },
+  );
+  assert.equal(tolerated, true);
+  assert.equal(readBoxes(join(root, 'screenshots/filled.png')).marker, 'old');
+  assert.ok(!existsSync(join(root, 'incoming/entry__filled.png.boxes.json')));
+});
+
+test('moveRemovedEntries: the sidecar moves to _removed with its PNG', () => {
+  const root = fixture();
+  const png = fakePng(10, 10, 'a');
+  writeFile(root, 'screenshots/web/area/gone/filled.png', png);
+  writeSidecar(root, 'screenshots/web/area/gone/filled.png', png);
+  const state = { entries: { gone: { dir: 'web/area/gone', fingerprint: 'x', pngs: { 'filled.png': 'x' } } } };
+  moveRemovedEntries(root, [], state, '2026-09-24');
+  assert.ok(existsSync(join(root, 'screenshots/_removed/2026-09-24/web/area/gone/filled.png.boxes.json')));
+  assert.ok(!existsSync(join(root, 'screenshots/web/area/gone/filled.png.boxes.json')));
+});
+
+test('cmdMacosExport: exports the sidecar attachments next to the PNGs', () => {
+  const root = fixture();
+  const bundlePath = join(root, '.screens/.build/macos/Result.xcresult');
+  mkdirSync(bundlePath, { recursive: true });
+  const runner = (cmd, args) => {
+    const outputPath = args[args.indexOf('--output-path') + 1];
+    mkdirSync(outputPath, { recursive: true });
+    if (args[args.indexOf('--filter') + 1] === '*.png') {
+      writeFileSync(join(outputPath, 'P1.png'), 'png-bytes');
+      writeJson(join(outputPath, 'manifest.json'), [{ attachments: [{ exportedFileName: 'P1.png', suggestedHumanReadableName: 'e__s__mac__dark_0_96B887EF-3941-4AF2-B98F-5ECBAEE2068E.png' }] }]);
+    } else {
+      writeFileSync(join(outputPath, 'J1.json'), '{"x":1}');
+      writeJson(join(outputPath, 'manifest.json'), [{ attachments: [{ exportedFileName: 'J1.json', suggestedHumanReadableName: 'e__s__mac__dark.png.boxes_0_96B887EF-3941-4AF2-B98F-5ECBAEE2068E.json' }] }]);
+    }
+    return { stdout: '', status: 0 };
+  };
+  const lines = cmdMacosExport([], root, runner);
+  assert.equal(lines[0], 'MACOS_EXPORT_RESULT=OK moved=1');
+  assert.equal(readFileSync(join(root, '.screens/.incoming/macos/e__s__mac__dark.png.boxes.json'), 'utf8'), '{"x":1}');
 });
