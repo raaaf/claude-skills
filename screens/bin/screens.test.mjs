@@ -2889,6 +2889,24 @@ test('promoteFile: tolerated PNG keeps its old sidecar and the new one is discar
   assert.ok(!existsSync(join(root, 'incoming/entry__filled.png.boxes.json')));
 });
 
+test('promoteFile: tolerated PNG without an old sidecar adopts the incoming PNG and sidecar', () => {
+  const root = fixture();
+  const oldBuf = fakePng(1000, 1000, 'a');
+  const newBuf = fakePng(1000, 1000, 'b');
+  writeFile(root, 'incoming/entry__filled.png', newBuf);
+  writeSidecar(root, 'incoming/entry__filled.png', newBuf, { marker: 'new' });
+  writeFile(root, 'screenshots/filled.png', oldBuf);
+  const result = promoteFile(
+    join(root, 'incoming/entry__filled.png'), join(root, 'screenshots/filled.png'), sha256Of(oldBuf),
+    { hasCompare: true, compareRunner: () => ({ stderr: '50' }) },
+  );
+  assert.equal(result.changed, false);
+  assert.equal(result.hash, sha256Of(newBuf), 'state records the adopted bytes');
+  assert.ok(readFileSync(join(root, 'screenshots/filled.png')).equals(newBuf));
+  assert.equal(readBoxes(join(root, 'screenshots/filled.png')).marker, 'new');
+  assert.ok(!existsSync(join(root, 'incoming/entry__filled.png.boxes.json')));
+});
+
 test('moveRemovedEntries: the sidecar moves to _removed with its PNG', () => {
   const root = fixture();
   const png = fakePng(10, 10, 'a');

@@ -1735,7 +1735,16 @@ function promoteFile(incomingPath, targetPath, prevHash, opts = {}) {
     const maxAe = diffTolerance * width * height;
     if (!Number.isNaN(ae) && ae <= maxAe) {
       // The kept PNG keeps its old sidecar; the new one describes bytes
-      // that are not written.
+      // that are not written. Exception: the kept PNG has no valid sidecar
+      // but the incoming one does, so the pair is adopted as a whole (no
+      // history entry: the tolerated old PNG is visually the same).
+      if (!readBoxes(targetPath) && readBoxes(incomingPath)) {
+        writeFileSync(targetPath, buf);
+        rmSync(boxesPathFor(targetPath), { force: true });
+        adoptSidecar(incomingPath, targetPath, hash);
+        discardSidecar(incomingPath);
+        return { changed: false, hash, tolerated: true };
+      }
       discardSidecar(incomingPath);
       return { changed: false, hash: prevHash, tolerated: true };
     }
