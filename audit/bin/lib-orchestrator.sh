@@ -486,7 +486,7 @@ orch_host_public() {
   return 0
 }
 
-# Usage report (2026-10-03). Prices and the 1% = 20 USD calibration: run-cost.sh and audit/CLAUDE.md.
+# Usage report (2026-10-03). Prices and the 1% = 26 USD calibration: run-cost.sh and audit/CLAUDE.md.
 orch_usage_start() {
   # The printed mark lands in this session's transcript (Bash tool output), so orch_usage_report can find
   # the session file even when the audited repo is not the directory the session was started in.

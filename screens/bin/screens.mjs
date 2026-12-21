@@ -962,6 +962,19 @@ function laravelDbGuard(root, config, runner = defaultRunner) {
   const isolated = config.web && config.web.isolated_db;
   if (!isolated) return { ok: false, reason: 'config.web.isolated_db not set' };
 
+  // `down` deletes the sqlite file and db:show fails on a missing one: recreate it empty.
+  if (isolated.endsWith('.sqlite') && !existsSync(resolve(root, isolated))) {
+    mkdirSync(dirname(resolve(root, isolated)), { recursive: true });
+    writeFileSync(resolve(root, isolated), '');
+    // An empty DB must be seeded, whatever the last run recorded.
+    const statePath = join(root, '.screens/state.json');
+    const state = readJson(statePath, {});
+    if (state.seed_fingerprint) {
+      delete state.seed_fingerprint;
+      writeJson(statePath, state);
+    }
+  }
+
   let result = runner('php', ['artisan', 'db:show', '--json'], env);
   let parsed = tryParseDbShow(result.stdout);
 

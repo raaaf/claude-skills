@@ -27,7 +27,7 @@ Fill every `<...>`. The brief is self-contained: the agent sees nothing of this 
 ```text
 Read-only habit and retention check of one app. Do not modify files, do not run tests, artisan,
 migrations, installs or any repo script. Use absolute paths in every Read, Grep and Glob call;
-the repo is NOT your working directory.
+the repo is not your working directory.
 
 Repo: <absolute repo path>
 Profile: <type>, roles <roles>, platforms <platforms>

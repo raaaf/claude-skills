@@ -9,6 +9,8 @@
 // Prints "PROXY_READY <port>" on stdout once listening. Stop with SIGTERM.
 
 import http from 'node:http';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const FLAGS = { '--listen': 'listen', '--target': 'target', '--latency': 'latency', '--kbps': 'kbps', '--mode': 'mode' };
 
@@ -66,7 +68,8 @@ export function createProxy(opts) {
   });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// argv[1] may be a symlink (skills are symlinked into ~/.claude/skills).
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let opts;
   try { opts = parseArgs(process.argv.slice(2)); } catch (e) { console.error(`slow-proxy: ${e.message}`); process.exit(2); }
   createProxy(opts).listen(opts.listen, '127.0.0.1', () => console.log(`PROXY_READY ${opts.listen}`));

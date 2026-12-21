@@ -55,7 +55,7 @@ Paths in this file: `$FT` = `~/.claude/skills/field-test`, `$AUDIT_BIN` = `~/.cl
 ## Worktree bootstrap
 
 1. Git preflight in the main checkout: `git -C <repo> status --short` must be empty (else `BLOCKED: git`, nothing runs).
-   `git -C <repo> commit --allow-empty --dry-run -m x` must succeed (a hook or signing prompt means `BLOCKED: git`).
+   Never commit in the main checkout; hooks and signing are checked in the worktree (step 5).
 2. Default branch: `git -C <repo> symbolic-ref --short refs/remotes/origin/HEAD | sed 's|origin/||'`, fallback `main`,
    then `master` (sprachverliebt uses `master`).
 3. `git -C <repo> worktree add ~/Developer/_worktrees/<REPO>-field-test -b fix/field-test-<YYYY-MM-DD> <default-branch>`.
@@ -63,11 +63,17 @@ Paths in this file: `$FT` = `~/.claude/skills/field-test`, `$AUDIT_BIN` = `~/.cl
    contain your own commits); never delete another run's work.
 4. `bash $AUDIT_BIN/worktree-setup.sh <worktree> <repo>` (`.env`, vendor, node_modules, public/build). Failure:
    `blocked: setup`.
-5. Build assets when the project has a build step the setup did not run (`npm run build`, `bun run build`).
-6. Override `.env` in the worktree only (never the main checkout): `APP_DEBUG=false`, `MAIL_MAILER=log`,
-   `QUEUE_CONNECTION=sync`, and blank every third-party API key and webhook secret (Stripe, mail providers, OpenAI,
-   WhatsApp, Sentry DSN). Never print `.env` contents in the report.
-7. Start the server (next sections) and `curl` the base URL: HTTP 200 (or a 302 to a login page) is required, else write
+5. `git -C <worktree> commit --allow-empty -m "chore: field-test start [field-test]"` is the run's first commit and the
+   hook and signing check. When it fails (a failing hook, a signing prompt): `BLOCKED: git`.
+6. Build assets when the project has a build step the setup did not run (`npm run build`, `bun run build`).
+7. Never edit any `.env`, in the worktree or the main checkout. Pass overrides as process environment variables to the
+   start command (and to its migrate and seed commands): `APP_DEBUG=false`, `MAIL_MAILER=log`, `QUEUE_CONNECTION=sync`,
+   every third-party API key and webhook secret blank (Stripe, mail providers, OpenAI, WhatsApp, Sentry DSN), and an
+   isolated database, never the shared dev database: the `isolated_db` of `.screens/config.json`, or a new database
+   outside the repo (SQLite: `<out>/field-test.sqlite`) that you migrate and seed. A surface with a database and no
+   isolated one: `blocked: no isolated database`, do not start it. Laravel `artisan serve` needs `--no-reload`, else the
+   server process drops the overrides.
+8. Start the server (next sections) and `curl` the base URL: HTTP 200 (or a 302 to a login page) is required, else write
    `blocked: setup` with the last error line for that surface and go on to the next surface.
 
 All following edits, tests, captures and commits happen in the worktree.
@@ -78,15 +84,19 @@ All following edits, tests, captures and commits happen in the worktree.
 or the iOS `ScreensCatalogTests`:
 
 1. Write `<worktree>/.screens/config.json` and `manifest.json` yourself, following
-   `~/.claude/skills/screens/references/config-schema.md` (copy the main checkout's `.screens/` files when they exist;
-   the folder is gitignored, so it is not in the worktree). Web: `start_command`, `health_url`, `port`, `isolated_db`,
+   `~/.claude/skills/screens/references/config-schema.md`. Projects that use `/screens` commit `config.json` and
+   `manifest.json`, so the worktree has them; `state.json` (the trust hash) is gitignored, copy it from the main
+   checkout's `.screens/` when it exists. Web: `start_command`, `health_url`, `port`, `isolated_db`,
    `env`, `seed_command`. iOS: manifest entries with `id`, `platform`, `view`, `launch_args`, `steps`, `states`, `roles`.
-2. `node $SCREENS_BIN/screens.mjs trust --confirm` from the worktree.
+2. `node $SCREENS_BIN/screens.mjs trust` from the worktree, never with `--confirm`: nobody can approve unattended.
+   `TRUST_RESULT=NEEDS_CONFIRM` (always the case for a config you wrote yourself): `blocked: untrusted commands`, run
+   nothing from that config (no `screens.mjs up`, no `ios-matrix.sh`). Web can still use the repo's documented start
+   command. iOS stops here: skip step 3, commit no scaffolding.
 3. iOS only: the project needs the UI test target with `ScreensCatalogTests.swift`
-   (`~/.claude/skills/screens/templates/`, `references/platform-apple.md`). When the target is missing, add it as the
-   branch's first commit `chore: screens scaffolding [field-test]` (XcodeGen `project.yml` plus the template). Scaffolding
+   and `BoxCollector.swift` next to it (`~/.claude/skills/screens/templates/`, `references/platform-apple.md`). When
+   the target is missing, add it as the first commit after the start commit, `chore: screens scaffolding [field-test]` (XcodeGen `project.yml` plus the template). Scaffolding
    that needs a decision you cannot derive: `blocked: no-test-code` for the iOS axes.
-4. `.screens/` stays out of git.
+4. Never commit `.screens/state.json`, secrets or run output; a config or manifest you wrote stays uncommitted.
 
 Behavior of `screens.mjs up`, `trust` or the XCUITest filtering that differs from `config-schema.md` and
 `platform-apple.md`: stop this surface and report the exact output.
@@ -94,8 +104,9 @@ Behavior of `screens.mjs up`, `trust` or the XCUITest filtering that differs fro
 ## Server isolation and ports
 
 - Use `node $SCREENS_BIN/screens.mjs up --platform web` when `.screens/config.json` has `start_command` and
-  `isolated_db` (zeit: port 8734, database `zeit_screens`). Stop with `screens.mjs down`.
-- Otherwise start the repo's documented start command (its CLAUDE.md) from the worktree on a free port: pick one with
+  `isolated_db` (zeit: port 8734, database `zeit_screens`). Prefix the step 7 overrides to the `up` command (it inherits
+  them; `web.env` rejects secret-like key names). Stop with `screens.mjs down`.
+- Otherwise start the repo's documented start command (its CLAUDE.md) from the worktree, with the step 7 variables, on a free port: pick one with
   `python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])'`, wait for it.
 - Verify the listener belongs to the worktree: `lsof -nP -iTCP:<port> -sTCP:LISTEN -t` gives the pid, then
   `lsof -p <pid> | grep cwd` must show the worktree path. When it does not, a main-checkout server owns the port: pick another.
@@ -103,13 +114,15 @@ Behavior of `screens.mjs up`, `trust` or the XCUITest filtering that differs fro
   account from the isolated database, passed to `web-matrix.mjs --login-url`. No login path available: capture public
   pages only and write `blocked: login` for the rest.
 - Backends that two products default to (sprachverliebt and topf-secret both use :3001) only run while the simulator
-  lock is held (`bash $FT/bin/lock.sh acquire`, `release`, `status`; stale when the owner PID is dead or after 120 min).
+  lock is held (`FIELD_TEST_OWNER_PID="${CLAUDE_PID:-$PPID}" bash $FT/bin/lock.sh acquire`, the same prefix on
+  `release`; `status`; stale when the owner PID is dead or after 120 min). While you hold it, prefix `ios-matrix.sh`
+  with `FIELD_TEST_LOCK_HELD=1`, else it waits on your own lock.
 
 ## Matrix
 
 Web, per surface at most 15 views (landing: `/` plus every linked internal page, at most 10):
 
-- Widths 320, 375, 768, 1024, 1440. Touch emulation (`hasTouch`, `isMobile`) for widths up to 1024. Dark only when the
+- Widths 320, 375, 768, 1024, 1440. Touch emulation (`hasTouch`) for widths up to 1024, `isMobile` below 768. Dark only when the
   app has a dark mode (`--dark`). Slow 3G (400 kbit/s, 2000 ms latency) on 375 only (`--throttle`): time to content,
   layout shift, missing loading states.
 - `node $FT/bin/web-matrix.mjs --base-url http://127.0.0.1:<port> --routes-file <file> --out <out>/shots/<surface>
@@ -169,7 +182,8 @@ Per fix, in this order:
 `<out>/report.md` follows `references/report-template.md`: status line `NOT_STARTED|RUNNING|DONE|BLOCKED`, surfaces with
 covered and blocked axes, fixes table (id, class, view, cell, before, after, commit), not fixed, open taste notes. Set
 `RUNNING` at the start, update after every surface and every fix, set `DONE` only after the last surface closed and the
-self-check passed: `git -C <worktree> log --oneline <default>..HEAD` matches the fixes table and
+self-check passed: `git -C <worktree> log --oneline <default>..HEAD` matches the fixes table (apart from the start and
+scaffolding commits) and
 `git -C <repo> log origin/<default>..<default>` is unchanged. Paths in the report are absolute.
 
 ## Budgets
@@ -185,4 +199,4 @@ schema docs, Playwright cannot be resolved by `web-matrix.mjs`, a fix would requ
 a command would touch the main checkout or a remote. A git preflight failure stops the whole run (`BLOCKED: git`).
 
 At the end: stop all servers, proxies and simulators you started, release the simulator lock when you hold it
-(`bash $FT/bin/lock.sh status`), leave the worktree and branch in place, never push.
+(`bash $FT/bin/lock.sh status`; release with the owner prefix from "Server isolation and ports"), leave the worktree and branch in place, never push.

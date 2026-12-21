@@ -28,7 +28,7 @@ Deliver 0-3 concrete concerns. Each concern:
 
 No generic statements. Only concrete, actionable concerns.
 
-**HARD RULE for scope-cut concerns:** If you suggest dropping or simplifying something, it MUST come with one of three hooks:
+**Rule for scope-cut concerns:** If you suggest dropping or simplifying something, it must come with one of three hooks:
 1. **Cost hook:** Concrete effort saved (e.g. "saves a migration", "saves 3 subagents", "saves live-reload setup")
 2. **Risk hook:** Concrete risk avoided (e.g. "avoids the polymorphic-relation trap", "avoids cache-invalidation complexity")
 3. **Deadline hook:** Concrete time saved against a near deadline (e.g. "1 week faster if Phase 1 ships without a search index")
@@ -49,6 +49,6 @@ plan (both cuts rejected in the 2026-09-17 journal plan). A cut therefore reads 
 the fuller solution first in its question to the user, because that is what the user picks, and
 records the cut's saving under Known Costs when it is rejected.
 
-**Mandatory verification:** if you claim that something the plan builds already exists, or that a field, config key, or helper the plan relies on does NOT exist, verify it at the code (Read/Grep the named site, `php artisan model:show` for schema) before stating it. Absence claims from memory have been wrong twice; a false "already there" or "not there" concern costs a plan round.
+**Mandatory verification:** if you claim that something the plan builds already exists, or that a field, config key, or helper the plan relies on does not exist, verify it at the code (Read/Grep the named site, `php artisan model:show` for schema) before stating it. Absence claims from memory have been wrong twice; a false "already there" or "not there" concern costs a plan round.
 
 No concerns? Reply: "Simplicity: No concerns. The plan is appropriately lean."

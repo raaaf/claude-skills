@@ -3,7 +3,7 @@
 Detail for Phase 1 (understanding). Read by the orchestrator when the assessment is difficult.
 
 > `Evidence:` notes below are counts from a retired plan-it retro over per-project plan
-> logs (removed 2026-10-02); see `plan-it/SKILL.md` Phase 1.
+> logs (removed 2026-10-02), not reproducible from this repo.
 
 ## Contents
 - Interview limits
@@ -35,7 +35,7 @@ What to scan, depending on the topic:
 | Refactoring / renaming | Caller list via grep, check test coverage, doc mentions |
 | Performance / caching | Find existing cache keys, invalidation pattern, N+1 hotspots |
 | Legal / tax question ("can the app do X for country Y") | Codebase scan is not enough. Websearch the rule **before** the plan is written, especially the triggering event (payment received vs. invoice issued). Never answer from intuition. |
-| Time/trigger-based concept (daily digest, recap, reminder) | Check WHEN the relevant data generation actually happens in code (BGTask/cron/gate timing) before interview round 1 — the trigger moment usually decides the design. |
+| Time/trigger-based concept (daily digest, recap, reminder) | Check when the relevant data generation actually happens in code (BGTask/cron/gate timing) before interview round 1 — the trigger moment usually decides the design. |
 | Field extension / new model attribute | Grep **every** form variant that writes the model, not just the one named in the request (e.g. invoice + quote + recurring). One missed variant is a silent data gap. |
 | Re-implementing or relocating something that once existed | `git log -S`/`git blame` the old spot first: find out why it was removed or moved before drafting v1. A removed feature usually died for a reason the plan has to answer. |
 | "Do we already have X?" (assets, settings, uploads, flags) | A service/controller grep is not enough. Check the settings/config model fields directly (`php artisan model:show Setting`, `model:show User`, migration grep on the column name). Evidence: `signature_path` existed on the model and stayed undetected until interview round 3. |
@@ -43,7 +43,7 @@ What to scan, depending on the topic:
 | "Reuses existing component X" | Open the init/method signature and check API compatibility, not just that the file exists. |
 | Migration target / refactor target | Physically open at least one call site per target, do not infer behaviour from naming or comments. Evidence: repeated in plans 6 and 7. |
 | Design-system token or shared constant | Grep for known mirror or duplicate definitions (e.g. `Brand.swift` next to `DesignTokens.swift`) as a mandatory step. A token changed in one file and not its mirror ships two values. |
-| Feature syncs data through a backend or shared store | Read the payload caps and body limits of the target store (e.g. `JSON_PAYLOAD_CAP_BYTES`, bodyLimit) BEFORE asking sync questions. Evidence: one wasted question loop. |
+| Feature syncs data through a backend or shared store | Read the payload caps and body limits of the target store (e.g. `JSON_PAYLOAD_CAP_BYTES`, bodyLimit) before asking sync questions. Evidence: one wasted question loop. |
 | Guard, hook or middleware the change runs through (input sanitizer, trigger scoping, pre-edit hook, rate limit) | Read what the guard actually does to this change's inputs and put its effect into a **step** with a verify criterion, not only into Edge Cases. Evidence: same root-cause class three times (SanitizesInput 2026-09-12, trigger scoping 2026-07-09, hook 2026-09-23). |
 
 Every fact in the map is verified against the code or schema before it is shown, never quoted from memory.
@@ -123,7 +123,7 @@ Examples:
 
 ## Step A Addendum: Comparing Two Systems
 
-When the question compares two systems, tools, or data sources ("why does A show X and B show Y", "A or B"), ask first whether BOTH have a future before analyzing the difference. A source that is being shut down or replaced turns the whole comparison moot. Evidence: two interview rounds spent on a numeric discrepancy whose second source was being switched off two weeks later.
+When the question compares two systems, tools, or data sources ("why does A show X and B show Y", "A or B"), ask first whether both have a future before analyzing the difference. A source that is being shut down or replaced turns the whole comparison moot. Evidence: two interview rounds spent on a numeric discrepancy whose second source was being switched off two weeks later.
 
 ```
 Do both {A} and {B} stay around, or is one of them going away?
@@ -200,7 +200,7 @@ Bad: "Target user persona not specified. Please select: A) Admin B) End user C) 
 
 ## Default assumption: single pass
 
-Plan the feature as ONE pass unless the user says otherwise. Do not propose a scope split or a
+Plan the feature as one pass unless the user says otherwise. Do not propose a scope split or a
 "phase 2 later" as the recommended answer; the user overruled every such recommendation in five
 consecutive plans (two in one session). If a split seems necessary, state it as a cost in the plan's
 Known Costs, not as a question. Evidence: retired retro trend "scope-split/defer overruled", 2026-09.

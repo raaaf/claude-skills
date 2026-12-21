@@ -29,14 +29,14 @@ The `code-review` skill reviews "the current diff", or a PR/branch/path target. 
 the audit scope (`BASE_REF..HEAD` plus uncommitted changes), so the scope is materialized:
 `orch_review_worktree_create` makes a temporary detached worktree at `BASE_REF` under `$TMPDIR`,
 applies `git diff --binary BASE_REF` of the main tree and copies the untracked non-ignored scope files
-over (intent-to-add). The whole scope is the worktree's UNCOMMITTED diff and the user's tree is never
+over (intent-to-add). The whole scope is the worktree's uncommitted diff and the user's tree is never
 touched. Call the two helpers by name only: `audit/hooks/block-worktree-wide-git.sh` denies the
 forced worktree-remove git command whenever it is typed into a Bash call.
 `orch_review_worktree_remove` also runs after a failure.
 
 ## Prompt and reply contract (a)
 
-ONE `Agent` call, `subagent_type: general-purpose`, `model: sonnet`, `run_in_background: false`:
+One `Agent` call, `subagent_type: general-purpose`, `model: sonnet`, `run_in_background: false`:
 
 ```text
 The change to review is the uncommitted diff of the temporary worktree {REVIEW_WORKTREE}, and nothing else.
@@ -47,7 +47,7 @@ First run `git -C {REVIEW_WORKTREE} diff HEAD` (it includes new files). Then inv
 another directory (your start directory, or a branch against main): discard that and review only the diff
 you just read. A finding on a file that is not listed by `git -C {REVIEW_WORKTREE} diff HEAD --name-only`
 is out of scope: drop it. Do not edit any file and do not post comments.
-Reply with ONLY this JSON (an empty list is valid):
+Reply with only this JSON (an empty list is valid):
 {"findings":[{"id":"code_review-0-N","dimension":"code_quality","files":[{"path":"...","lines":"12-18"}],
 "issue":"max 50 words, file:line references, no code, never a secret value","severity":null}]}
 severity is the skill's own wording (Critical|Important|Minor) or null.
@@ -60,7 +60,7 @@ of the main checkout instead of the scope; reproduced with a scratch repo.
 
 ## Checklist agent (b)
 
-Only when `orch_sensitive_paths` returned paths. ONE `Agent` call, `subagent_type: code-reviewer`,
+Only when `orch_sensitive_paths` returned paths. One `Agent` call, `subagent_type: code-reviewer`,
 `model: sonnet`, `run_in_background: false`, prompt = `sensitive-checklist.md` with `{WORKTREE}` and
 `{SENSITIVE_PATHS}` filled in. Same JSON contract, ids `sensitive-N`, `dimension: security`.
 

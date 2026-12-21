@@ -54,13 +54,15 @@ DELTA_FILES={newline-separated changed route/view files since state.commit; delt
 - Never read or write `.env*` (global rule; isolation goes through process env overrides only).
 - Route parameters (`/projects/{project}`) resolve to a stable demo record by slug from the
   seeder, never by auto-increment id.
-- A view only reachable after a multi-step flow gets a `steps[]` list with inputs, not a bare URL.
+- A view only reachable after a multi-step flow gets a `steps[]` list with inputs, not a bare URL. The
+  web driver does not replay `steps[]` (`platform-web.md` "Multi-step entries"): on web, prefer a direct
+  `reach` URL.
 - No code snippets, no file writes: structured output only, per Input/Output contract below.
 
 ## Output
 
 ```
-MANIFEST_ENTRY: {id}|{platform}|{area}|{view}|{reach: url or navigation path}|{states, comma-separated}|{roles, comma-separated}|{sources globs, comma-separated}
+MANIFEST_ENTRY: {id}|{platform}|{area}|{view}|{reach: url or navigation path}|{states, comma-separated}|{roles, comma-separated}|{sources globs, comma-separated}|{steps: JSON array, [] when none}
 CONFIG_DRAFT: {platform}|{framework}|{start_command}|{seed_command}|{health_url pattern}|{isolated_db path}|{dark_mode: yes|no}|{primary_locale}
 DEMO_DATA_BRIEF: {role} -> {what makes this account's data look realistic, one line}
 MARKETING_HERO: {id}|{why this view sells the product, one line}

@@ -70,7 +70,7 @@ Triage each survivor, drop with a one-line reason:
 - log context
 
 Behavior-changing survivors become **behavior statements** ("a second booking overwrites the first
-total"), never file:line. Send them to `test-writer` in oracle mode for ONE round. Those tests are
+total"), never file:line. Send them to `test-writer` in oracle mode for one round. Those tests are
 labelled "informed" in the report and snapshotted like the rest (`oracle-lock.sh snapshot` again with
 all oracle files). A red informed test on the executor's code: REVISE to the executor (counts against
 the 2 rounds); after the fix run `mutate.sh` once more for confirmation. In pin mode there is no executor:

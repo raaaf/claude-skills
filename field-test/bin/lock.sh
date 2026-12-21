@@ -5,10 +5,11 @@
 #   acquire  waits (poll every FIELD_TEST_LOCK_POLL s, default 5) until the lock is free; default timeout 5400 s.
 #            A lock is stale and is broken when its owner PID is no longer alive (kill -0) or it is older than 120 min.
 #            Exit 0 acquired, 1 timeout, 2 usage.
-#   release  removes the lock. Exit 0 always.
+#   release  removes the lock only when the caller's owner PID holds it. Exit 0 always.
 #   status   prints FREE or HELD <age>s <owner label>. Exit 0 free, 1 held.
 # Env: FIELD_TEST_LOCK (lock dir, default ~/Developer/field-test/.sim-lock), FIELD_TEST_LABEL (owner label written on acquire),
-#      FIELD_TEST_OWNER_PID (PID whose death frees the lock; default: the caller, $PPID. ios-matrix.sh passes its own).
+#      FIELD_TEST_OWNER_PID (PID whose death frees the lock; default: the caller, $PPID. ios-matrix.sh passes its own.
+#      A lock held across several tool calls needs a session-long PID, on acquire and on release).
 # The lock dir holds `pid` (owner PID), `started` (epoch seconds) and `owner` (label + timestamp).
 # mkdir is the atomic primitive. bash 3.2 compatible.
 
@@ -53,8 +54,12 @@ case "${1:-}" in
     done
     ;;
   release)
-    rm -rf "$LOCK"
-    echo "lock released"
+    if [ -d "$LOCK" ] && [ "$(cat "$LOCK/pid" 2>/dev/null)" != "$OWNER_PID" ]; then
+      echo "lock not released: held by another owner" >&2
+    else
+      rm -rf "$LOCK"
+      echo "lock released"
+    fi
     ;;
   status)
     if [ -d "$LOCK" ]; then

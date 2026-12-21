@@ -10,6 +10,14 @@ disallowedTools: [Write, Edit, MultiEdit, NotebookEdit]
 model: sonnet
 effort: high
 maxTurns: 30
+# Worktree-wide git guard (stash/checkout/restore/reset/clean), same hook as spec-executor.
+# Skill hooks do not reach subagents.
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: bash -c 'for c in "$HOME/.claude/skills/audit"; do [ -f "$c/hooks/pretooluse-bash.sh" ] && exec bash "$c/hooks/pretooluse-bash.sh"; done; exit 0'
 ---
 
 # Fact Checker

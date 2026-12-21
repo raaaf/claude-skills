@@ -171,7 +171,8 @@ here). One config per project.
 - `video.scene_order` / `video.duration_per_scene_s` — Meilenstein B only: the sequence and timing
   `templates/preview.html` reads once it exists.
 - `runtime.hyperframes` — exact HyperFrames version this project's video render is pinned to
-  (Meilenstein B). Stills never read this field.
+  (Meilenstein B). The top-level `runtime` object is required: `render.mjs` fails without it, although stills never read
+  its values.
 
 `play-feature` is not scene-driven: `bin/render.mjs` always renders it once per locale from
 `scenes[0]` (the config's hero scene), reusing that scene's `background`/`foreground`/`headline`

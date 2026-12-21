@@ -26,9 +26,9 @@ Deliver 0-3 concrete concerns. Each concern:
 
 No generic statements. Only concrete, actionable concerns.
 
-**HARD RULE for design-add concerns** (suggestions like "Add state X", "Need a confirm dialog", "Missing mobile variant"):
+**Rule for design-add concerns** (suggestions like "Add state X", "Need a confirm dialog", "Missing mobile variant"):
 
-MUST have one of three hooks:
+Must have one of three hooks:
 1. **User-friction hook:** Concrete friction (e.g. "User loses unsaved input on tab switch")
 2. **A11y hook:** Concrete a11y gap (e.g. "Screen reader gets no live-region update when status changes", "Touch target is 16px instead of the WCAG 2.2-required 24px")
 3. **Conversion hook:** Documented/plausible conversion impact (e.g. "Missing loading state — studies show 23% drop-off after 3s without feedback")

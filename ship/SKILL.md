@@ -40,7 +40,7 @@ git diff --stat HEAD 2>/dev/null
 
 If no tracked changes and no staged files: report and stop. Nothing to ship.
 
-Detect deploy method and health check URL (check in priority order):
+Detect deploy method and health check URL. The project config wins; among the known files the last match wins:
 
 ```bash
 # 1. Project config wins — read the values if present, all three through the one parser in the lib
@@ -50,7 +50,7 @@ DEPLOY_COMMAND=$(orch_ship_value deploy-command) || DEPLOY_COMMAND=""
 HEALTH_URL=$(orch_ship_value health-check) || HEALTH_URL=""
 SHIP_GRANT=$(orch_ship_grant)   # read once: a long audit must not expire it mid-run (Phase 4)
 
-# 2. Detect deploy method from known files
+# 2. Detect deploy method from known files (every match overwrites the previous one: last match wins)
 if [ -z "$DEPLOY_COMMAND" ]; then
   [ -f fly.toml ]               && DEPLOY_COMMAND="fly deploy"
   [ -f vapor.yml ]              && DEPLOY_COMMAND="vapor deploy production"
@@ -134,11 +134,10 @@ if [ -z "$HEALTH_URL" ]; then
   # Xcode Cloud / TestFlight: no HTTP health check applicable
 fi
 orch_state_save DEPLOY_COMMAND HEALTH_URL SHIP_GRANT
+printf 'DEPLOY_COMMAND=%s\nHEALTH_URL=%s\nSHIP_GRANT=%s\nLANES=%s\n' "$DEPLOY_COMMAND" "$HEALTH_URL" "$SHIP_GRANT" "${LANES:-}"
 ```
 
-`SHIP_GRANT` is `present` when a UserPromptSubmit hook recorded that the user typed `/ship` (or an
-authorizing phrase such as "zieh durch") himself in this session within the last hour; where no such
-hook is installed the value is `absent` and the deploy ask in Phase 4 stays.
+`SHIP_GRANT` (`present`/`absent`) decides the Phase 4 ask: `references/rationale.md`.
 
 Log what was detected:
 ```
@@ -206,14 +205,10 @@ orch_state_save SHIP_GATE
 
 Phase 2 is then skipped. The secret scan in Phase 1 and the test gate in Phase 2b still run.
 
-`skipped` is a deliberate up-front choice and is logged as such. Once the gate fired, the audit
-cannot be declined; the push-guard hook guards a push without a fresh marker. `bypassed` appears
-only in older ledger rows.
-
 ## Phase 0.8: Docs Sync
 
 A ship that changes behaviour and leaves the docs behind is how a README starts lying. This phase
-runs BEFORE the commit, so doc updates land in the same commit as the change they describe.
+runs before the commit, so doc updates land in the same commit as the change they describe.
 
 Inventory what changed and which docs this repo actually has:
 
@@ -236,41 +231,10 @@ for c in "$(dirname "${CLAUDE_SKILL_DIR:-/nonexistent}")/audit/bin/check-docs-cl
 done
 ```
 
-Now decide, do not ask. Read the diff, read every doc the diff could touch, update the ones that
-are actually wrong or incomplete. This is triage: pick, act, and report one line per file with the
-decision and its reason.
-
-| Doc | Update when the diff ... |
-|---|---|
-| `README.md` | changes install steps, commands, requirements, supported platforms, the feature list, or any other claim the README states as fact |
-| `CLAUDE.md` / `AGENTS.md` | changes architecture, conventions, invariants, or the command table, or adds a gotcha a future session would otherwise rediscover |
-| `CHANGELOG.md` | changes anything user-visible. Add an entry under the existing `Unreleased` heading, matching the format already in the file |
-| `docs/**`, help pages | documents a behaviour, flag, endpoint, or screen the diff changed |
-| `.env.example` | adds or renames a config variable |
-| `SKILL.md` | changes a skill's tools, phases, or trigger phrases |
-
-Hard rules:
-
-- **Never create a doc file that does not exist.** No CHANGELOG in the repo means this ship has no
-  changelog entry. Report that as a line, do not invent the file.
-- **Match the file's existing format**, including heading style, tense and language. A German
-  README stays German.
-- **Only the claims the diff invalidates.** No rewrites, no tidying of neighbouring prose, no
-  reformatting. Same surgical rule as any other edit.
-- **A version bump is intent, not triage.** An entry under `Unreleased` needs no question. Cutting
-  a new version number is the user's call, so AskUserQuestion only when there is no `Unreleased`
-  section to add to.
-
-**Fact check (only when this phase updated at least one doc).** Dispatch ONE `fact-checker` agent
-(`run_in_background: false`) with the list of doc files you edited and the instruction to check only
-the claims in the hunks you changed (`git diff -- <doc files>`) against the code. Every `WRONG` line:
-correct the doc before the commit. `UNVERIFIABLE` lines need no action. No doc edits, no dispatch:
-the agent costs a run, and unchanged docs are `check-docs-claims.sh`'s job.
-
-Phase 1 stages these with `git add -u`, since every file touched here was already tracked. Doc-only
-edits do not invalidate a fresh audit marker: the marker is bound to the audited tree, and Phase 2
-accepts a delta whose every path is prose by `classify-diff.sh`'s own definition
-(`orch_marker_matches` rc 2); a code path in the delta makes the marker stale.
+Now decide, do not ask. Read the diff and `references/docs-sync.md` (which doc to update when, the
+hard rules, the fact check of edited docs), then update the docs that are actually wrong or
+incomplete and report one line per file with the decision and its reason. Never create a doc file
+that does not exist.
 
 Set `SHIP_DOCS` to the number of doc files updated, or `none` when the diff touched no documented
 surface. `none` is a legitimate outcome for a pure refactor, not a reason to skip the check.
@@ -293,8 +257,6 @@ git status --short
 
 **If the remaining `$ARGUMENTS` is non-empty:** use it verbatim as the commit message (skip generation).
 
-`$ARGUMENTS`, not a named argument: a commit message is free text, and named or indexed arguments map to shell-quoted *positions*, so `/ship fix: broken login` would bind only `fix:`. `$ARGUMENTS` expands to the full argument string as typed.
-
 **If the remaining `$ARGUMENTS` is empty:** read the diff and generate a conventional commit message:
 - Format: `{type}({optional-scope}): {what changed in imperative mood}`
 - Types: `feat`, `fix`, `refactor`, `chore`, `docs`, `style`, `test`
@@ -307,12 +269,7 @@ Stage all tracked modified files (not untracked):
 git add -u   # already-staged files stay staged
 ```
 
-Check the staged diff for sensitive files AND for secret-shaped content. The filename grep alone is
-not a secret check: a token pasted into `config/services.php` has an innocent name, and the audit
-marker Phase 2 accepts may be up to 1800s old, so a secret added after that audit ran would reach
-the remote unscanned. `pre-checks.sh` scans file CONTENT of every
-changed and staged file with the same patterns `/audit` uses and prints `file:line: pattern-name`
-only, never the value:
+Check the staged diff for sensitive file names and secret-shaped content (both, `references/rationale.md`):
 ```bash
 for c in "$(dirname "${CLAUDE_SKILL_DIR:-/nonexistent}")/audit/bin/lib-orchestrator.sh" "$HOME/.claude/skills/audit/bin/lib-orchestrator.sh"; do [ -f "$c" ] && { . "$c"; break; }; done   # fresh shell per block: source the lib again
 git diff --cached --name-only | grep -iE '(\.env|secret|credential|\.pem|\.key)'   # -i: SECRET.txt and DB_CREDENTIAL.json are the same class
@@ -350,13 +307,46 @@ if [ -f "$MARKER" ]; then
   else
     echo "Audit marker fresh (${AGE}s ago) and bound to this tree. Proceeding to push."; SHIP_GATE=passed
   fi
+  # The marker certifies the working tree (tree-hash.sh adds uncommitted and untracked files); the push sends HEAD.
+  if [ "$SHIP_GATE" = passed ] && ! git diff --quiet --ignore-submodules=dirty HEAD; then
+    echo "STALE: uncommitted tracked changes, HEAD is not the audited tree:"; git diff --name-only HEAD; SHIP_GATE=stale
+  fi
+  echo "UNTRACKED (in the audited tree, not in HEAD):"; git ls-files --others --exclude-standard
 else
   echo "MISSING: No audit marker found."; SHIP_GATE=missing
 fi
 orch_state_save SHIP_GATE
 ```
 
-If marker missing or stale: no question, invoke the audit skill (`/audit`), then re-check the marker. `SHIP_GATE=passed-after-rerun` on success (not `passed`: the gate DID fire, the ledger must show that, otherwise the ledger reads as a gate that never blocks even when it blocked-and-reran every time). On failure: `SHIP_GATE=blocked`, run the log call (`outcome=audit_failed`), then stop.
+A file listed under `UNTRACKED` that belongs to this change (a new test or source file) is committed
+by name before the push; unrelated untracked files stay.
+
+If marker missing or stale: no question. Note `git status --porcelain`, then invoke the audit skill
+(`/audit`). Afterwards, in this order:
+
+1. `/audit` clears the state this run shares with it. Restore it (`SHIP_GRANT` is read again, an
+   expired grant means Phase 4 asks):
+
+```bash
+for c in "$(dirname "${CLAUDE_SKILL_DIR:-/nonexistent}")/audit/bin/lib-orchestrator.sh" "$HOME/.claude/skills/audit/bin/lib-orchestrator.sh"; do [ -f "$c" ] && { . "$c"; break; }; done   # fresh shell per block
+IFS= read -r DEPLOY_COMMAND <<'EOF'
+{DEPLOY_COMMAND as resolved in Phase 0}
+EOF
+IFS= read -r HEALTH_URL <<'EOF'
+{HEALTH_URL from Phase 0, empty line if none}
+EOF
+DEPLOY_COMMAND="$DEPLOY_COMMAND"; HEALTH_URL="$HEALTH_URL"   # read above via quoted heredoc, never expanded
+SHIP_DOCS="{SHIP_DOCS from Phase 0.8}"
+SHIP_GRANT=$(orch_ship_grant)
+orch_state_save DEPLOY_COMMAND HEALTH_URL SHIP_DOCS SHIP_GRANT
+```
+
+2. If the audit left changes (tracked modifications, or files it created, compared with the noted
+   status): commit exactly those files by name (`git add -- <path>...`, never `git add -A`) as
+   `fix: apply audit findings`.
+3. Re-check the marker with the block above.
+
+`SHIP_GATE=passed-after-rerun` on success (not `passed`: the gate DID fire, the ledger must show that, otherwise the ledger reads as a gate that never blocks even when it blocked-and-reran every time). On failure: `SHIP_GATE=blocked`, run the log call (`outcome=audit_failed`), then stop.
 
 Never silently skip the audit: the only skip is the explicit `--quick` token. Each of these is set in a sourced block ending with `orch_state_save SHIP_GATE` (4a).
 
@@ -391,7 +381,7 @@ for c in "$(dirname "${CLAUDE_SKILL_DIR:-/nonexistent}")/audit/bin/lib-orchestra
 ```
 
 If push fails:
-- "Updates were rejected" (diverged): `git pull --rebase`, then retry push
+- "Updates were rejected" (diverged): `git pull --rebase`, then go back to Phase 2 (audit gate) and Phase 2b (tests), then push; never push the rebased tree directly. A second rejection, or a rebase conflict: run the log call (`outcome=push_failed`), report and stop
 - "No upstream branch": `git push -u origin $(git branch --show-current)`
 - Any other error: run the log call (`outcome=push_failed`), then report and stop
 
@@ -399,12 +389,8 @@ If push fails:
 
 If `DEPLOY_COMMAND` is `ci`: skip this phase (`SHIP_DEPLOY=ci`, sourced block, `orch_state_save SHIP_DEPLOY`). CI/CD will deploy from the push. Phase 5 waits for that CI run before the health check.
 
-`DEPLOY_COMMAND` is read from the audited repo's own `.claude/ship.md` (same trust boundary as
-`TEST_COMMAND` in Phase 2b, see CLAUDE.md Gotchas). It is repo-supplied config and the one step that
-is both irreversible and production-facing, so it runs unseen only under two conditions: the user
-typed `/ship` himself (`SHIP_GRANT` is `present`), and this exact command text was approved once for
-this repo (sha256 stored per repo root, the same pattern as the screens trust). A changed text is a
-new approval. Always print the resolved command first, then decide:
+`DEPLOY_COMMAND` is repo-supplied, irreversible and production-facing: it runs unasked only with a ship
+grant and an earlier approval of this exact text (`references/rationale.md`). Always print it first, then decide:
 
 ```bash
 for c in "$(dirname "${CLAUDE_SKILL_DIR:-/nonexistent}")/audit/bin/lib-orchestrator.sh" "$HOME/.claude/skills/audit/bin/lib-orchestrator.sh"; do [ -f "$c" ] && { . "$c"; break; }; done   # fresh shell per block
@@ -497,54 +483,15 @@ done
 
 Never `git branch -D`. A remote branch is never deleted here, only listed: a long-lived branch (staging, production) that merely lags the default looks the same as a merged feature branch.
 
-Then, each step only when it applies, never by a broad `pkill`:
-- This run's own worktree (one this session created): `bash "$AUDIT_BIN/worktree-cleanup.sh" <worktree>` (`orch_resolve_audit_root` sets `AUDIT_BIN`), unless that worktree is the current directory. The script refuses on uncommitted or unpushed work (exit 1, one `refused` line) and removes the worktree and its branch itself; a refusal is a `Tidy:` entry.
-- Dev servers this session started through Bash: stop only those, by their known PID or background task.
-- The project's test simulator: shut it down only when a `test-status` command exists and shows no other lock; otherwise leave it running.
-- In T3 Code, as the last step: settle the thread (tool `t3_thread_organize`, action `settle`).
-
-Everything not removed (branches whose `-d` failed, remote branches kept, other worktrees, a simulator left running) goes into the Summary's `Tidy:` line, each with the command that removes it; `TIDY_LEFT` lines above are those entries. Nothing left: `Tidy: clean`.
+Then run the cleanup steps in `references/closing.md` (own worktree, dev servers, simulator, T3
+thread) and fill the Summary's `Tidy:` line from them and the `TIDY_LEFT` lines.
 
 ## Phase 6: Failure Handling
 
-If `CI_STATUS` is not `success` for a `ci` deploy: run the log call (`outcome=deploy_failed`), report the run URL, stop.
-
-If deploy failed: run the log call (`outcome=deploy_failed`), then:
-```
-Deploy failed.
-
-Command: {DEPLOY_COMMAND}
-Exit code: {N}
-Output: {last 20 lines}
-
-Next step: reproduce the deploy failure locally and write a regression test before fixing it.
-```
-
-If health check failed: run the log call (`outcome=health_failed`), then:
-```
-Deploy succeeded but health check failed.
-
-URL: {HEALTH_URL}
-Response: {curl output}
-
-Check: app logs, recent error monitoring, or reproduce the failure locally with a regression test.
-```
-
-The run stops here: print the project's rollback hint if `.claude/ship.md` (a `rollback:` line, read with `orch_ship_value rollback`) or the deploy tool offers one, and do not continue to any later phase (no Phase 5.5, no Phase 5.8).
+A failed CI run, deploy or health check: read `references/closing.md` and report with its
+templates. Each one runs the log call first (`outcome=deploy_failed`, or `outcome=health_failed`
+for the health check). The run stops there: no Phase 5.5, no Phase 5.8.
 
 ## Summary Output
 
-Run the log call (`outcome=shipped`).
-
-```
-Shipped.
-
-Docs:     {n files updated, listed / "none needed"}
-Commit:   {short SHA} {message}
-Audit:    {passed / passed after rerun / skipped (quick fix) / skipped, collected (N commits pending)}
-Push:     origin/{branch}
-Deploy:   {command or "CI/CD triggered" or "skipped by user"}
-Health:   {OK / FAILED / not configured}
-CI run:   {url or "n/a"}
-Tidy:     {clean / what is left, each with the command to remove it}
-```
+Run the log call (`outcome=shipped`), then print the summary block from `references/closing.md`.

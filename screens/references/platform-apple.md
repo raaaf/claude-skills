@@ -49,7 +49,7 @@ does, in order:
    `TEST_RUNNER_SCREENS_PROJECT_ROOT` so `ScreensCatalogTests.swift` can expand a `${PROJECT_ROOT}`
    placeholder in manifest/config values itself.
 
-**Appearance (light/dark) is NOT set by `up`.** It is set once per `xcodebuild` invocation, before
+**Appearance (light/dark) is not set by `up`.** It is set once per `xcodebuild` invocation, before
 running that theme's tests (see Invocation below): `xcrun simctl ui <udid> appearance light|dark`
 (`appearanceArgs`). Setting it inside `up` would only ever capture one theme per run.
 

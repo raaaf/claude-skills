@@ -71,7 +71,7 @@ view listing. Determine per app:
 - **Trigger channels present**: push, web push, mail, badge, native notifications.
 - **Analytics present**: which tool, which events, in-app or landing page only.
 
-Then ask the owner ONE `AskUserQuestion` round for all apps together, max 3 questions per app,
+Then ask the owner one `AskUserQuestion` round for all apps together, max 3 questions per app,
 each with a recommended answer derived from the repo:
 
 1. **Internal trigger**: which feeling brings users to the app, and when in their day or week they

@@ -19,7 +19,7 @@ Stick to `true`/`false` in this repo: it works on every version.
 
 | Field | What it does |
 |---|---|
-| `name` | Display label in skill listings. For personal and project skills it does NOT set the command name, that comes from the directory name. Only in plugin skills does `name` set the last command segment. |
+| `name` | Display label in skill listings. For personal and project skills it does not set the command name, that comes from the directory name. Only in plugin skills does `name` set the last command segment. |
 | `description` | What the skill does and when to use it. This is the trigger text Claude matches against. |
 | `when_to_use` | Extra trigger phrases, appended to `description` in the listing. |
 | `argument-hint` | Autocomplete hint, e.g. `[issue-number]`. |
@@ -57,7 +57,7 @@ Consequences for writing:
 |---|---|
 | `model` | Model while the skill is active: `opus`, `sonnet`, `haiku`, `fable`, or `inherit`. Applies for the rest of the turn, not saved to settings. Use `inherit` (or omit) when the skill should run on whatever the session picked. |
 | `effort` | `low`, `medium`, `high`, `xhigh`, `max`. Overrides session effort. Available levels depend on the model. |
-| `allowed-tools` | Tools pre-approved for the invoking turn (permission grant, NOT a tool pool). Space/comma string or YAML list. Grant clears with the next user message. |
+| `allowed-tools` | Tools pre-approved for the invoking turn (permission grant, not a tool pool). Space/comma string or YAML list. Grant clears with the next user message. |
 | `disallowed-tools` | Tools removed from the pool while the skill is active. This one really does remove, use it for autonomous skills that must never call `AskUserQuestion`. |
 | `hooks` | Hooks scoped to this skill's lifecycle. |
 | `shell` | `bash` (default) or `powershell` for inline `` !`command` `` blocks. |
@@ -82,7 +82,7 @@ Needs v2.1.129+ for the substitution in `allowed-tools`; `${CLAUDE_PROJECT_DIR}`
 **The trap:** since v2.1.218 a forked skill runs in the **background by default**, and a background
 subagent gets a narrower built-in tool set: `Read`, `Grep`, `Glob`, `Bash`, `Edit`, `Write`,
 `WebFetch`, `WebSearch`, `TodoWrite`, `Skill`, `ToolSearch`, `SendMessage`, `Artifact` and a few
-more. Everything else is stripped, whether inherited or listed. If the skill produces a report the user
+more. MCP tools are kept; every other built-in is stripped, whether inherited or listed. If the skill produces a report the user
 is waiting for, or needs a tool outside that set, set `background: false`.
 
 `context: fork` only makes sense for skills that contain an actual task. A guideline-style skill
@@ -110,13 +110,12 @@ the audit eval harness for months. Put the skill argument in the prompt and ever
 
 ## Repo defaults
 
-- `disable-model-invocation` is OMITTED on every skill in this repo: all skills are model-invocable.
-  Consider it only if an auto-trigger would spend real money or be otherwise unrecoverable AND the
+- `disable-model-invocation` is omitted on every skill in this repo: all skills are model-invocable.
+  Consider it only if an auto-trigger would spend real money or be otherwise unrecoverable and the
   skill has no spend gate of its own (a paid-API skill should instead require an `AskUserQuestion`
   confirmation before its first paid call, so an auto-trigger can never charge silently). Never set
   it on a scheduled skill — it also blocks scheduled-task invocations, which kills the schedule.
   Every listed skill's `description` + `when_to_use` competes for the shared listing budget, so keep
   them tight.
-- `model: opus` for orchestrators, worker routing by task type. Omit `model` when the skill should
-  ride the session model (`/delegate`).
+- `model: inherit` for orchestrators (`/ship` pins `sonnet`), `sonnet` for subagents.
 - Named `arguments:` over positional `{N}` placeholders.

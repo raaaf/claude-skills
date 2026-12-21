@@ -40,8 +40,8 @@ end and stop.
   scripts, no worktrees, no copying `.env` anywhere. Reasons in `references/lessons.md`.
 - **Absolute paths everywhere.** Agents get the absolute repo path and are told the repo is not
   their working directory. Never ask an agent to run a review skill (it reviews the session cwd).
-  Shell commands on a repo use `git -C <abs path>` or `cd <abs path> && ...`, never `cd` followed
-  by `;`.
+  Git commands on a repo use `git -C <abs path>`; other commands use `cd <abs path> && ...`, never
+  `cd` followed by `;`.
 - **No unverified high-severity finding gets written down.** Phase 3 is not optional.
 - **The orchestrator writes all files.** Agents return text in the fixed format.
 

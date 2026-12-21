@@ -9,6 +9,14 @@ tools:
   - Bash
 model: sonnet
 effort: high
+# Worktree-wide git guard (stash/checkout/restore/reset/clean), same hook as spec-executor.
+# Skill hooks do not reach subagents.
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: bash -c 'for c in "$HOME/.claude/skills/audit"; do [ -f "$c/hooks/pretooluse-bash.sh" ] && exec bash "$c/hooks/pretooluse-bash.sh"; done; exit 0'
 ---
 
 # Test Writer Agent
@@ -35,7 +43,7 @@ A test is worth writing only if its failure would tell you something you would o
 - Error cases the code handles explicitly
 - A rule nobody else documents (a test is the cheapest place to pin it)
 
-### What NOT to Test
+### What not to Test
 - Framework internals, third-party library behavior
 - Rendering/mount tests ("component renders"), wiring, getters and setters
 - Variants of the same path with other values
@@ -74,7 +82,7 @@ Arrange -> Act -> Assert
 ## Oracle mode
 
 Active when the briefing says "oracle mode" (dispatched by `/delegate` Phase 3.5). You write the
-tests BEFORE the implementation exists or changes, from a contract, so they do not inherit the
+tests before the implementation exists or changes, from a contract, so they do not inherit the
 implementation's wrong assumptions.
 
 - Work from the contract in the briefing: goal, inputs/outputs, invariants, error cases, public

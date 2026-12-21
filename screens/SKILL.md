@@ -1,6 +1,6 @@
 ---
 name: screens
-description: "Builds and maintains a complete, current screenshot catalog of every view in every applicable state (data/viewport/theme/role) for a project, plus App-Store-ready marketing renders. First run discovers views via an agent and scaffolds a demo seeder + capture drivers; later runs are scripted and incremental (only new/changed views recapture). NOT for before/after proof of one change (/delegate shows that live in Chrome or the iOS Simulator instead). Use when the user runs /screens, wants a full visual inventory of the app, or needs App-Store screenshots."
+description: "Builds and maintains a complete, current screenshot catalog of every view in every applicable state (data/viewport/theme/role) for a project, plus App-Store-ready marketing renders. First run discovers views via an agent and scaffolds a demo seeder + capture drivers; later runs are scripted and incremental (only new/changed views recapture). NOT for before/after proof of one change (/delegate shows that live in the owner's browser or on the owner's iPhone instead). Use when the user runs /screens, wants a full visual inventory of the app, or needs App-Store screenshots."
 when_to_use: "/screens, alle Screens aufnehmen, Screenshots aktualisieren, Screens-Katalog, Screenshot-Katalog, App-Store-Screenshots, App-Store-Screens erstellen"
 argument-hint: "[web|ios|android|macos] [--full]"
 model: inherit
@@ -21,9 +21,9 @@ allowed-tools:
 
 > **Architecture note:** Discovery is agent work (`agents/screens-view-discoverer.md`, worker spec
 > `screens/agents/view-discoverer.md`), capture is scripted (`screens/bin/screens.mjs`). Per-project
-> files (config, manifest, state, drivers, secrets) live under `.screens/` in the TARGET project,
+> files (config, manifest, state, drivers, secrets) live under `.screens/` in the target project,
 > never under `.claude/` (subagents cannot write there: orchestrator writes, subagents return). The
-> PNG catalog itself lives OUTSIDE the project, under `~/Developer/screens/<project-slug>/` (or
+> PNG catalog itself lives outside the project, under `~/Developer/screens/<project-slug>/` (or
 > `config.output_dir` when set) -- `resolveScreensOutputRoot` in `screens.mjs` resolves it, see
 > `references/config-schema.md` "Output root". The web driver
 > (`screens/references/platform-web.md`, `screens/templates/capture.spec.ts`) is available;
@@ -54,7 +54,11 @@ SCREENS_BIN="$(dirname "${CLAUDE_SKILL_DIR:-/nonexistent}")/screens/bin/screens.
 
 DETECT="$(dirname "${CLAUDE_SKILL_DIR:-/nonexistent}")/audit/bin/detect-framework.sh"
 [ -f "$DETECT" ] || DETECT="$HOME/.claude/skills/audit/bin/detect-framework.sh"
-[ -f "$DETECT" ] && eval "$("$DETECT")"
+if [ -f "$DETECT" ]; then
+  FW_OUT="$(bash "$DETECT")"
+  FRAMEWORK=$(printf '%s\n' "$FW_OUT" | sed -n 's/^FRAMEWORK=//p')
+  PLATFORM=$(printf '%s\n' "$FW_OUT" | sed -n 's/^PLATFORM=//p')
+fi
 echo "FRAMEWORK=${FRAMEWORK:-unknown} PLATFORM=${PLATFORM:-unknown}"
 
 if [ -f ".screens/.lock" ]; then
@@ -75,7 +79,7 @@ orch_state_save SCREENS_BIN REQUESTED_PLATFORM FULL_FLAG
 ```
 
 `/screens <platform>` scopes the whole run to one platform and never touches `.screens/config.json`
-(product decision, plan Invocation section). `--full` ignores fingerprints (passed straight to
+(product decision). `--full` ignores fingerprints (passed straight to
 `screens.mjs plan --full`).
 
 ## Phase 1: Discovery (first run only)
@@ -107,10 +111,12 @@ confirmation, write `.screens/state.json` with `command_hash` from `screens.mjs 
 
 First run only (same guard as Phase 1). Dispatch a `general-purpose` subagent (`model: sonnet`,
 `run_in_background: false`) with the demo-data brief and config/manifest paths: write the demo
-seeder and the platform driver files the plan's "Per-project files" table names
+seeder and the platform driver files for the configured platforms
 (`database/seeders/ScreensDemoSeeder.php` or the framework's equivalent, `.screens/web/capture.spec.ts`,
 `.screens/web/playwright.config.ts` (verbatim, no templating, `screens/references/platform-web.md`
-"Invocation"), etc.; when a template is missing, the executor writes only the seeder and reports
+"Invocation"), `screens/templates/boxes.ts` verbatim into `.screens/web/boxes.ts` (imported by
+`capture.spec.ts`), on iOS `ScreensCatalogTests.swift` with `screens/templates/BoxCollector.swift` copied
+next to it (`screens/references/platform-apple.md`), etc.; when a template is missing, the executor writes only the seeder and reports
 which drivers it deferred). On a PHP
 project, also instantiate `screens/templates/php/fixed-clock.php` verbatim into
 `.screens/web/fixed-clock.php` (the ini is not scaffolded: `phpFixedClockEnv` generates it at run time into
@@ -136,12 +142,15 @@ for c in "$(dirname "${CLAUDE_SKILL_DIR:-/nonexistent}")/audit/bin/lib-orchestra
   [ -f "$c" ] && { . "$c"; break; }
 done
 orch_state_load
-node "$SCREENS_BIN" up --platform "${REQUESTED_PLATFORM:-web}"
+PLATFORM="${REQUESTED_PLATFORM:-$(node -p 'require("./.screens/config.json").platforms[0]')}"
+node "$SCREENS_BIN" up --platform "$PLATFORM"
+node "$SCREENS_BIN" down --platform "$PLATFORM"
 ```
 
 A `FAIL` line here (seeder error, DB guard, missing tool) stops before any capture: keep
-config/manifest, report the error, the next run retries the scaffold (Edge Cases: "Seeder fails on
-first run").
+config/manifest and report the error. `down` has already run, so no `.screens/.lock` is left behind.
+Later runs skip Phases 1-2 because `config.json` exists: fix the seeder or config, or delete
+`.screens/config.json` to scaffold again (Edge Cases: "Seeder fails on first run").
 
 ## Phase 3: Trust check
 
@@ -172,7 +181,7 @@ node "$SCREENS_BIN" plan $FULL_FLAG
 When files matching `route_sources` changed since `state.commit` (`git diff --name-only
 <state.commit>..HEAD -- <route_sources>`), dispatch `screens-view-discoverer` again, `MODE=delta`,
 `DELTA_FILES` from that diff. Apply `MANIFEST_ENTRY`/`REMOVED_ENTRY` additions to
-`.screens/manifest.json` without asking (triage decision, plan's "Incremental rule"); report the
+`.screens/manifest.json` without asking (triage decision); report the
 delta in the Phase 8 summary. Hand-edited entries (no matching discoverer proposal this run) are
 never touched.
 
@@ -189,7 +198,7 @@ for c in "$(dirname "${CLAUDE_SKILL_DIR:-/nonexistent}")/audit/bin/lib-orchestra
   [ -f "$c" ] && { . "$c"; break; }
 done
 orch_state_load
-PLATFORM="${REQUESTED_PLATFORM:-web}"
+PLATFORM="{platform}"   # the platform of this loop iteration, from the scope above
 node "$SCREENS_BIN" up --platform "$PLATFORM"
 orch_state_save PLATFORM   # read back by the promote/down block below
 ```
@@ -203,7 +212,7 @@ Driver step: read `screens/references/platform-web.md` (web), `screens/reference
 run the driver command under `nice -n 10` with `--config
 .screens/web/playwright.config.ts` (keeps `test-results/`/`playwright-report/` out of the project
 root, `screens/references/platform-web.md` "Invocation") and pass `--workers=<PLAYWRIGHT_WORKERS>`
-from `up`'s own output line (`min(4, floor(cores/2))`, plan's "Capture efficiency"; the user reported
+from `up`'s own output line (`min(4, floor(cores/2))`; the user reported
 earlier runs overloading the machine), never a hardcoded `--workers=4`. On iOS/macOS, run `xcodebuild
 test` under `nice -n 10` with `-derivedDataPath
 <up's DERIVED_DATA_PATH output line>`, `-destination "platform=iOS Simulator,id=<up's
@@ -216,13 +225,11 @@ each themed pass, before the next theme's xcodebuild call overwrites that bundle
 runner is sandboxed and cannot write a PNG into the project directory, so every macOS screenshot
 arrives as an `XCTAttachment` inside the result bundle instead of a direct file write
 (platform-apple.md "Invocation" and "Known limits"). On
-android, `npx cap sync android` + the isolated `capacitor.config.json` server.url rewrite (Capacitor
-apps only, skip both for a plain Android project) + `nice -n 10 ./gradlew assembleDebug` + `adb -s
-<up's ANDROID_SERIAL output line> install -r`, then for each theme: `adb -s <serial> shell cmd uimode
-night yes|no`, `node .screens/android/generate-maestro-flows.mjs <comma-separated stale entry ids>
-<theme>`, `nice -n 10 maestro --device <serial> test .screens/.maestro-generated/`, then move that
-pass's `*__<theme>.png` files (Maestro writes them to the project root, not an arbitrary path) into
-`.screens/.incoming/android/` (platform-maestro.md "Invocation"). `UP_RESULT=SKIP (avdmanager not
+android, follow the per-flow loop in `screens/references/platform-maestro.md` "Invocation" as written
+(Capacitor apps only: `npx cap sync android` plus the isolated `server.url` rewrite; build and install;
+per theme, `android-navigate` then `maestro test -e DEMO_PASSWORD=...` for one flow file at a time, never
+the whole flow directory; move the PNGs into `.screens/.incoming/android/`), with `nice -n 10` on the
+Gradle and Maestro calls. `UP_RESULT=SKIP (avdmanager not
 found; ...)` or any other preflight `SKIP` line means no build/install/capture is attempted for that
 platform, same as a missing web/Apple toolchain.
 
@@ -294,8 +301,7 @@ retained per `config.history_keep` (default 5 versions per combo) and `config.hi
 
 Table: platform x new/updated/unchanged/removed/drift/failed (from the `PLAN_ENTRY`/`PROMOTE_ENTRY`
 (`PROMOTE_ENTRY <id> <combo> new|changed|unchanged|tolerated|drift|known_nondeterministic`)/
-`PROMOTE_REMOVED` lines collected above; `drift` only appears on a `--full` run, see plan's
-"Incremental rule"). `NEEDS REVIEW` list: `MARKETING_RENDER` lines whose target still contains
+`PROMOTE_REMOVED` lines collected above; `drift` only appears on a `--full` run). `NEEDS REVIEW` list: `MARKETING_RENDER` lines whose target still contains
 `_draft`. Path to `<output root>/index.html`. Suggest `--full` when the last full run is older than
 30 days (from `state.json`, once state carries that timestamp).
 
@@ -310,7 +316,7 @@ orch_run_log --skill screens --outcome "{ok|partial|fail}" \
 
 Fill `{ok|partial|fail}` and the `{N_...}` placeholders with the outcome and counts tallied from
 this phase's own report table before running the block (same convention as `audit/SKILL.md`
-Phase 4's `{N_CRITICAL}` placeholders: the orchestrator writes literal values, not a shell
+Phase 5's `{N_CRITICAL}` placeholders: the orchestrator writes literal values, not a shell
 variable read from an earlier block).
 
 ## Unattended refresh (`refresh`, iOS only)

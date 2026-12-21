@@ -9,7 +9,7 @@ Add a subagent for an aspect when at least one applies:
 - The aspect needs a different model than the orchestrator
 - The aspect needs an isolated context (no parent-conversation pollution)
 
-Do NOT add a subagent for sequential single-purpose work that is small. Direct execution in the orchestrator is cheaper and clearer.
+Do not add a subagent for sequential single-purpose work that is small. Direct execution in the orchestrator is cheaper and clearer.
 
 ## Two different things are both called "an agent file"
 
@@ -21,9 +21,10 @@ Know which one you are writing before you copy a template. They are not intercha
 | Read by | the skill orchestrator, as plain Markdown | Claude Code itself, as YAML frontmatter |
 | Header format | Markdown bullet list (below) | `---` YAML frontmatter |
 | Who dispatches | the orchestrator, passing these values to the Agent tool | Claude Code, on `subagent_type: <name>` |
-| `subagent_type` | a field you write, naming which built-in agent to dispatch | NOT a field; the file's `name` IS the type |
+| `subagent_type` | a field you write, naming which built-in agent to dispatch | not a field; the file's `name` is the type |
 
-Everything in this repo is the first kind. That is deliberate: the orchestrator stays in control of
+Worker specs inside a skill are the first kind; the repo's `agents/*.md` (symlinked to
+`~/.claude/agents`) are the second. The worker spec is deliberate: the orchestrator stays in control of
 dispatch, and a worker spec can carry prose the Agent tool has no field for. But do not describe it
 as "frontmatter" and do not expect Claude Code to auto-register it.
 
@@ -31,17 +32,18 @@ as "frontmatter" and do not expect Claude Code to auto-register it.
 
 Real YAML frontmatter, `name` and `description` required. Full supported field set:
 `name`, `description`, `tools`, `disallowedTools`, `model`, `permissionMode`, `maxTurns`, `skills`,
-`mcpServers`, `hooks`, `memory`, `background`, `effort`, `isolation`, `color`, `initialPrompt`.
+`mcpServers`, `hooks`, `memory`, `background`, `effort`, `isolation`, `color`, `initialPrompt`,
+`omitClaudeMd`, `autoCompactWindow`.
 
 Two worth knowing about, both easy to miss:
-- `skills:` preloads a skill's FULL content into the subagent at startup, not just its description.
+- `skills:` preloads a skill's full content into the subagent at startup, not just its description.
   An alternative to instructing a worker to read guideline files itself.
 - `memory:` (`user` | `project` | `local`) gives the subagent persistent memory across sessions,
   under `.claude/agent-memory/<agent>/` for `project`. Note this cuts against the
   "orchestrator writes, subagents return" rule this repo follows, so it is a real architectural
   choice, not a free upgrade.
 
-Field list verified against `code.claude.com/docs/en/sub-agents`, August 2026.
+Field list verified against `code.claude.com/docs/en/sub-agents`, December 2026.
 
 ### Orchestrator-dispatched worker spec (`<skill>/agents/*.md`)
 
@@ -65,7 +67,7 @@ Field list verified against `code.claude.com/docs/en/sub-agents`, August 2026.
 [Optional: when this worker should be skipped]
 ```
 
-Section headers are English (matches the migrated audit/plan-it agents: Focus, Skip When, Project-Specific Context). The literal reply sentinel "Keine Findings." was a cross-file contract until 2026-09-16; no active skill or agent file emits or parses it any more, and CLAUDE.md removed it from the contract list that day.
+Section headers are English (matches the migrated audit/plan-it agents: Focus, Skip When, Project-Specific Context).
 
 ## Triage pattern
 
@@ -85,8 +87,8 @@ Triage output format (JSON):
 ## Worker dispatch pattern
 
 In the SKILL.md orchestrator phase that dispatches workers:
-- Pass ONLY: triage summary, hotspots for that worker, file list (for orientation)
-- Do NOT pass the full diff / full codebase to every worker (token waste)
+- Pass only: triage summary, hotspots for that worker, file list (for orientation)
+- Do not pass the full diff / full codebase to every worker (token waste)
 - Workers read additional context via Read-tool on demand (max 5 files per run)
 
 ## Prompt template
@@ -113,8 +115,8 @@ a decision returns it as structured output and lets the orchestrator ask.
 ## Model routing
 
 - Everything that reports findings someone will act on: `sonnet` (default)
-- OWASP / security with deep reasoning: `opus`
-- Always: orchestrator on `opus` if it dispatches multiple workers and needs to consolidate
+- OWASP / security: `sonnet` too, depth comes from `effort` (`agents/security-auditor.md`)
+- Orchestrators: `model: inherit`, the session model consolidates
 
 **Do not route a finding-producing worker to `haiku` without measuring first.** The obvious split
 (cheap model for "pattern-matching" dimensions like typography, SEO, code quality) is what this repo

@@ -10,7 +10,7 @@
 //                  replaced by --role, else `/<role>` is appended when --role is given.
 //   --throttle     additionally captures every route at 375 px on Slow 3G (CDP: 400 kbit/s, 2000 ms latency).
 //   --dark         additionally captures every cell with prefers-color-scheme dark (and the `dark` class on <html>).
-// Touch (hasTouch + isMobile) is on for widths <= 1024.
+// Touch (hasTouch) is on for widths <= 1024, isMobile for widths below 768.
 // Writes <out>/<slug>__<width>__<theme>[__3g].png (full page) and <out>/metrics.json, one record per PNG:
 //   overflowPx (document scrollWidth minus viewport), smallTapTargets (visible interactive elements under 44x44 css px,
 //   only measured on touch widths, `smallTapTargetSamples` lists up to 10), cls (layout shift sum after load),

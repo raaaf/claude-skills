@@ -8,7 +8,7 @@ Content: plan format (executor-grade, with drift check/STOP/done criteria, chall
 
 File: `docs/plans/{YYYY-MM-DD}-{slug}.md`
 
-**Executor rule:** The plan is written for an executor WITHOUT session context (a different model, a different session, or a human). Everything needed is in the file: exact paths, current state, conventions with an exemplar file, commands. "As discussed" is a violation.
+**Executor rule:** The plan is written for an executor without session context (a different model, a different session, or a human). Everything needed is in the file: exact paths, current state, conventions with an exemplar file, commands. "As discussed" is a violation.
 
 **Spelling self-check before v1 (German plans):** before challenging v1, grep the plan file for `ae|oe|ue|ss` inside German words and replace with real umlauts (ä, ö, ü, ß). Do this on v1; the v1 draft has shipped in transliteration before.
 
@@ -33,16 +33,16 @@ File: `docs/plans/{YYYY-MM-DD}-{slug}.md`
 - **Deepened brief:** {the brief from Phase 1 Step C as the user confirmed or corrected it}
 
 ## Problem
-{What is the problem — in 1-3 sentences. The PROBLEM, not the solution.}
+{What is the problem — in 1-3 sentences. The problem, not the solution.}
 
 ## Goal
 {How do you know it's solved? Measurable if possible.}
 
 ## Non-Goals
-{What is explicitly NOT part of this.}
+{What is explicitly not part of this.}
 
 ## Out of Scope (Files)
-{Files/areas that look related but must NOT be touched — with a 1-sentence reason (e.g. "legacy-api.ts: deprecated, v1 clients still depend on it").}
+{Files/areas that look related but must not be touched — with a 1-sentence reason (e.g. "legacy-api.ts: deprecated, v1 clients still depend on it").}
 
 ## Solution
 
@@ -60,13 +60,13 @@ Every step gets a verify criterion. A step without a checkable outcome is not a 
 
 **Relationship sweep (mandatory when the plan changes a model field).** For every added, removed,
 renamed or retyped model attribute or relationship, grep the type name across the repo and list
-EVERY type that holds a non-optional relationship or a stored reference to it, even when that file
+Every type that holds a non-optional relationship or a stored reference to it, even when that file
 "only" needs a compile fix. A removed relationship breaks its counterpart, and the counterpart is
 what gets forgotten. Evidence: a plan removed a relationship and omitted the owning model file
 from this list, so the executor hit a build error the plan had not scoped.
 
 ### Conventions
-{Name every MANDATORY convention from CLAUDE.md that the affected files must follow, by name (required trait, base class, guard, rate-limit trait), not only via an exemplar file. Evidence: SanitizesInput was known from CLAUDE.md and still missing from a plan's Conventions. Then the repo patterns with an exemplar file: "Error handling follows the Result pattern — see src/lib/result.ts and its usage in src/users/api.ts:40-60. Exactly like that."}
+{Name every mandatory convention from CLAUDE.md that the affected files must follow, by name (required trait, base class, guard, rate-limit trait), not only via an exemplar file. Evidence: SanitizesInput was known from CLAUDE.md and still missing from a plan's Conventions. Then the repo patterns with an exemplar file: "Error handling follows the Result pattern — see src/lib/result.ts and its usage in src/users/api.ts:40-60. Exactly like that."}
 
 ## Edge Cases
 - {Case}: {Handling}
@@ -75,7 +75,7 @@ from this list, so the executor hit a build error the plan had not scoped.
 - {What a rejected simplicity cut or a rejected "measure first" objection costs}: {one line}
 
 ## Done Criteria
-Machine-checkable, ALL must hold — commands with expected result, no prose like "works correctly":
+Machine-checkable, all must hold — commands with expected result, no prose like "works correctly":
 - [ ] `{test command}` → exit 0, incl. {N} new tests
 - [ ] `{lint/typecheck command}` → exit 0
 - [ ] `grep -rn "{old pattern}" src/` → no matches
@@ -114,7 +114,7 @@ words; longer material goes into an `## Appendix` after this section, or is cut.
 **Goal:** {how success is recognized, measurable}
 **Context:** {current state with file:line; conventions with exemplar file}
 **Affected files:** {final list, each with line range(s) and symbol}
-**Out of Scope:** {files that will NOT be touched, with reason}
+**Out of Scope:** {files that will not be touched, with reason}
 **Steps:**
 1. {concrete, file + what} → verify: {command → expected result}
 2. ... → verify: ...

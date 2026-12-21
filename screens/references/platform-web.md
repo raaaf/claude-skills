@@ -152,7 +152,7 @@ determinism (a real dashboard KPI changed between run 2a and run 2b on `apps/zei
 A demo seeder is deterministic only if every random draw is seeded. Five rules the Phase 2 scaffold
 follows, and the demo seeder documents which ones actually applied:
 
-1. **Faker seed on both generators.** `fake()->seed(<fixed>)` AND the same seed/provider setup on
+1. **Faker seed on both generators.** `fake()->seed(<fixed>)` and the same seed/provider setup on
    `app(\Faker\Generator::class)` (the locale-less singleton Eloquent's `Factory::withFaker()`
    resolves, distinct from `fake()`'s locale-keyed one, see above).
 2. **Seeded string/UUID/ULID factories.** `Str::createRandomStringsUsing(...)` and
@@ -230,7 +230,7 @@ efficiency"):
   `nice -n 10`; the driver invocation (above) is niced by the caller for the same reason.
 - **Seed-on-change:** `up` fingerprints `database/migrations/**`, `database/seeders/**`,
   `database/factories/**`, the instantiated `.screens/web/php/*` files, and `fixed_now`
-  (`computeSeedFingerprint`). When that fingerprint matches the value stored from the last run AND
+  (`computeSeedFingerprint`). When that fingerprint matches the value stored from the last run and
   the isolated DB already exists (implied by the Laravel DB guard passing), `up` reports
   `SEED=SKIP (unchanged)` instead of running `migrate:fresh --seed`. `--full`/`--reseed` force a
   reseed regardless.
@@ -245,7 +245,7 @@ Some projects switch themes with a server-read cookie/session value instead of t
 class on `<html>`). Playwright's `colorScheme` context option alone does not reach that. The
 scaffold checks for this (grep the project's layouts for a dark-mode cookie/session/localStorage
 read) and `capture.spec.ts` sets both: `colorScheme: 'dark'|'light'` (for any OS-level media-query
-fallback elsewhere) AND `context.addCookies([{ name: 'dark_mode', value: 'true'|'false', ... }])`
+fallback elsewhere) and `context.addCookies([{ name: 'dark_mode', value: 'true'|'false', ... }])`
 before navigation, for a theme value of `dark`/`light`.
 
 ## Error state: manifest-driven form submission

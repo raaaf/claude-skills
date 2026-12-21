@@ -76,7 +76,7 @@ lower the completion threshold.
 gets a preselected default that serves the user.
 
 **Evidence.** Johnson & Goldstein, Science 2003: opt-in consent 4% to 28%, opt-out 85.9% to
-99.98% (https://www.researchgate.net/publication/8996952_Medicine_Do_defaults_save_lives). Do NOT
+99.98% (https://www.researchgate.net/publication/8996952_Medicine_Do_defaults_save_lives). Do not
 use the video's "23% vs 86%" figures.
 
 **Checks.**

@@ -9,7 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, statSync, readdirSync } from 'node:fs';
-import { join, basename, sep } from 'node:path';
+import { join, basename, dirname, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -1273,6 +1273,24 @@ test('laravelDbGuard: resolved DB path matches isolated path -> OK (real nested 
   const stubRunner = () => ({ stdout: dbShowOutput('sqlite', join(root, '.screens/web/screens.sqlite')), status: 0 });
   const guard = laravelDbGuard(root, config, stubRunner);
   assert.equal(guard.ok, true);
+});
+
+test('laravelDbGuard: missing sqlite file (deleted by down) is recreated before db:show', () => {
+  const root = fixture();
+  const db = join(root, '.screens/web/screens.sqlite');
+  const config = { web: { isolated_db: '.screens/web/screens.sqlite' } };
+  const guard = laravelDbGuard(root, config, () => ({ stdout: existsSync(db) ? dbShowOutput('sqlite', db) : '', status: 0 }));
+  assert.equal(guard.ok, true);
+});
+
+test('laravelDbGuard: recreating the sqlite file drops the seed fingerprint, so up seeds again', () => {
+  const root = fixture();
+  const db = join(root, '.screens/web/screens.sqlite');
+  const statePath = join(root, '.screens/state.json');
+  mkdirSync(dirname(statePath), { recursive: true });
+  writeFileSync(statePath, JSON.stringify({ seed_fingerprint: 'abc', kept: 1 }));
+  laravelDbGuard(root, { web: { isolated_db: '.screens/web/screens.sqlite' } }, () => ({ stdout: dbShowOutput('sqlite', db), status: 0 }));
+  assert.deepEqual(JSON.parse(readFileSync(statePath, 'utf8')), { kept: 1 });
 });
 
 // --- Laravel guard: flat (wrong) shape -> FAIL ------------------------------

@@ -26,9 +26,9 @@ Deliver 0-3 concrete concerns. Each concern:
 
 No generic statements ("could be improved"). Only concrete, actionable concerns.
 
-**HARD RULE for scope-cut concerns** (suggestions like "Make scope smaller" / "Phase 1: only X"):
+**Rule for scope-cut concerns** (suggestions like "Make scope smaller" / "Phase 1: only X"):
 
-MUST have one of three hooks:
+Must have one of three hooks:
 1. **Cost hook:** Concrete effort saved (e.g. "saves a migration", "saves multi-tenancy setup")
 2. **Risk hook:** Concrete risk (e.g. "avoids edge case in {concrete situation}")
 3. **Deadline hook:** Time saved (e.g. "1 week faster to ship")

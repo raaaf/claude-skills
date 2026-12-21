@@ -39,7 +39,7 @@ One line each:
 - **EU DSA Art. 25**: no interfaces that deceive, manipulate or impair free decisions; Recital 67
   names repeated prompts, hard cancellation, hard-to-change defaults; applies to online platforms.
   https://www.springlex.eu/en/packages/dsa/dsa-regulation/article-25/
-- **EU Digital Fairness Act**: Commission proposal of 11 Nov 2026 (COM(2026) 1100), NOT law yet.
+- **EU Digital Fairness Act**: Commission proposal of 11 Nov 2026 (COM(2026) 1100), not law yet.
   Targets autoplay, infinite scroll, unprompted notifications, streak rewards; reported right for
   users to switch these off (law-firm summaries; default-on vs off unclear).
   https://www.europarl.europa.eu/legislative-train/theme-protecting-our-democracy-upholding-our-values/file-digital-fairness-act

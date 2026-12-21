@@ -66,7 +66,7 @@ order:
 block needs its own `up` already run and healthy before the android platform loop starts (Phase 5's
 per-platform order, `SKILL.md`).
 
-**Theme (light/dark) is NOT set by `up`.** `androidThemeArgs(serial, theme)` (`adb shell cmd uimode
+**Theme (light/dark) is not set by `up`.** `androidThemeArgs(serial, theme)` (`adb shell cmd uimode
 night yes|no`) is a per-themed-pass switch the driver applies before each themed `maestro test` run,
 same reasoning as the Apple driver's `simctl ui appearance` staying out of `up`.
 
@@ -141,11 +141,11 @@ manifest still generates correctly.
 
 ## Explicit-intent navigation
 
-Maestro's `- openLink:` resolves an IMPLICIT `VIEW` intent, which Android hands to whichever app's
+Maestro's `- openLink:` resolves an implicit `VIEW` intent, which Android hands to whichever app's
 intent-filter matches the URL's host -- for the isolated backend's own host (`http://10.0.2.2:<web
 port>`, never the app's verified production host) nothing matches, so the OS falls back to Chrome
 instead of the app (`adb shell am start -a VIEW -d http://10.0.2.2:<port>/... -p <appId>` reproduced
-live: "Unable to resolve Intent"). An EXPLICIT-component intent (`-n <appId>/.MainActivity`) skips
+live: "Unable to resolve Intent"). An explicit-component intent (`-n <appId>/.MainActivity`) skips
 intent-filter resolution entirely and is delivered straight to the app's `onNewIntent`; Capacitor's
 `@capacitor/app` plugin fires `appUrlOpen` with the intent's data, and the app's own JS (verified
 against the events pilot, `resources/js/app.js`'s `appUrlOpen` listener) narrows that event by exact
@@ -170,10 +170,10 @@ ready text.
 ## Capacitor backend isolation
 
 A Capacitor app's `server.url` (`capacitor.config.ts`) is read once by `npx cap sync android` and
-baked into a GENERATED, gitignored artifact: `android/app/src/main/assets/capacitor.config.json`
+baked into a generated, gitignored artifact: `android/app/src/main/assets/capacitor.config.json`
 (verified against `apps/events/native`: `android/.gitignore:88` ignores exactly this path, the same
 "build cache, not source" class as Laravel's `bootstrap/cache/config.php`). The scaffold never edits
-`capacitor.config.ts` (plan step 9's STOP condition: "do not change app source"); instead, AFTER `npx
+`capacitor.config.ts` (plan step 9's STOP condition: "do not change app source"); instead, after `npx
 cap sync android` regenerates that JSON from the real `server.url`, the driver overwrites its
 `server.url` field with the isolated backend, e.g. `http://10.0.2.2:<port>` -- `10.0.2.2` is the
 Android emulator's own documented alias for the host machine's `localhost`, not `127.0.0.1` (the
@@ -208,7 +208,7 @@ for THEME in light dark; do   # only the themes config.axes.themes lists
   for FLOW_FILE in $FLOWS; do
     ENTRY_ID=$(basename "$FLOW_FILE" .yaml | cut -d_ -f1)  # `<id>__<state>__<role>.yaml`
     # Explicit-intent navigation (see "Explicit-intent navigation" above)
-    # happens BEFORE this entry's flow, never batched with the others --
+    # happens before this entry's flow, never batched with the others --
     # `maestro test` on a whole directory would run flows in its own order,
     # not the generator's role-tracked one.
     node "$SCREENS_BIN" android-navigate --entry "$ENTRY_ID" --serial "$ANDROID_SERIAL"
@@ -253,7 +253,7 @@ being redirected under `.screens/.build/android` the way the Apple driver's deri
   whole Capacitor plugin bridge, including `appUrlOpen` -- not just `openLink`.** Live against the
   events pilot (2026-09-24, full chain: isolated pgsql backend, `npx cap sync android`,
   `server.url` overridden to `http://10.0.2.2:8737`, real `./gradlew assembleDebug` + install): the
-  explicit-component intent above IS delivered correctly and Capacitor's native `App` plugin DOES
+  explicit-component intent above is delivered correctly and Capacitor's native `App` plugin does
   fire `appUrlOpen`, but the webview had already navigated to `https://events.rafaelalex.de/login`
   (confirmed via `adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>` +
   `curl localhost:9222/json`'s `"url"` field) before that -- once off the isolated origin,

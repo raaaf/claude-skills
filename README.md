@@ -1,6 +1,6 @@
 # claude-skills
 
-Claude Code skills for real development work. Each one is a slash command that runs on its own: it dispatches subagents, makes the routine decisions, and leaves you a result and a log.
+Claude Code skills for real development work. Each one is a slash command that runs on its own: it dispatches subagents, makes the routine decisions, and leaves you a result.
 
 Built and maintained by [Rafael Alex](https://rafaelalex.de).
 
@@ -16,6 +16,7 @@ Built and maintained by [Rafael Alex](https://rafaelalex.de).
 | `/readiness` | Read-only production-readiness audit of one or more repos against a grouped checklist (auth, data, security, ops, tests, billing, AI, UX, legal pages, metadata and sharing images): parallel Explore agents per area, high-severity claims verified by the orchestrator, one collection-and-plan file per app plus an index. Fixes come later per package via `/delegate`. |
 | `/hooked` | Read-only habit and retention audit of one or more app repos against a six-step framework (trigger, one-step core action, default path, variable reward, no dead ends, stored value) plus activation and notification mechanisms: parallel Explore agents per app, claims verified by the orchestrator, one findings file per app and one `/plan-it`-ready package file per gap, each with a risk hint and a code-and-metric validation contract. `--verify` re-checks implemented packages. |
 | `/store-assets` | Renders App Store / Play Store screenshot stills from a project's own app screens and a project-local config: real device bezels, a fixed headline/device grid, a two-phone hero composition. |
+| `/field-test` | Unattended QA pass over one repo: responsive widths, touch, Slow 3G (web) and Dynamic Type, dark mode, throttled backend (iOS). Fixes land on a local branch, one commit per fix, with before/after screenshots and a report. |
 
 Archived skills: /full-audit and /design-audit were removed on 2026-10-02; restore with `git checkout archive/pre-slim-2026-10-02 -- full-audit design-audit`.
 
@@ -25,7 +26,7 @@ Archived skills: /full-audit and /design-audit were removed on 2026-10-02; resto
 2. The built-in `/code-review high` reviews the diff in a temporary worktree. When the diff touches auth, payment or privacy paths, one extra checklist agent reviews those paths for policy bypass, third-party data flow without consent, payment correctness and secrets in logs.
 3. The orchestrator reads every finding and decides: fix, or discard with a stated reason.
 4. One executor fixes, the test suite runs once.
-5. Log with cost line, push marker if nothing Critical or Important is open.
+5. Chat report with cost line, push marker if nothing Critical or Important is open.
 
 A prose-only diff gets the deterministic checks only. A pre-push audit is a PR review, so it costs about as much as one.
 

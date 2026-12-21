@@ -14,7 +14,7 @@ Status: NOT_STARTED
 
 One block per surface, in the order given. Axis values: `covered`, `partial (<what is missing>)`,
 `blocked: <reason>` (reasons: setup, login, sim-lock, git, no-backend-override, no-seed, no-device-type,
-no-test-code, budget). An axis that was not run is never `covered`.
+no-test-code, no isolated database, untrusted commands, budget). An axis that was not run is never `covered`.
 
 ### <surface name> (web | ios)
 
@@ -36,7 +36,7 @@ Views captured: <n> (cap 15 per web surface, 10 per landing). Metrics file: <pat
 |---|---|---|---|---|---|---|
 | F1 | broken or taste | <route or screen> | <width / theme / touch or device / size> | <png path> | <png path> | <short sha> |
 
-Commit message form: `fix(ui): <what> [field-test]`. First commit may be `chore: screens scaffolding [field-test]`.
+Commit message form: `fix(ui): <what> [field-test]`. The branch starts with `chore: field-test start [field-test]`, optionally followed by `chore: screens scaffolding [field-test]`.
 
 ## Not fixed
 

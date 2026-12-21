@@ -15,7 +15,8 @@
 # PNG names: <entry>__<state>__<role>__<device slug>-<size>__<appearance>.png (the test builds them from
 # SCREENS_VIEWPORT_ID and SCREENS_THEME).
 # Exit: 0 at least one PNG copied, 1 xcodebuild failed or no PNG, 2 usage, 3 device type missing, 4 lock timeout.
-# Env: FIELD_TEST_DERIVED_DATA (default ~/Library/Developer/Xcode/DerivedData/<product>-field-test-sim).
+# Env: FIELD_TEST_DERIVED_DATA (default ~/Library/Developer/Xcode/DerivedData/<product>-field-test-sim),
+#      FIELD_TEST_LOCK_HELD=1 (the caller holds the lock: do not acquire or release it).
 # bash 3.2 compatible.
 
 set -u
@@ -63,8 +64,11 @@ rs.sort(key=lambda r:[int(x) for x in r["version"].split(".") if x.isdigit()])
 print(rs[-1]["identifier"] if rs else "")' "$TYPE_ID")
 [ -n "$RUNTIME" ] || { echo "ios-matrix: no available iOS runtime supports "$DEVICE"" >&2; exit 1; }
 
-FIELD_TEST_OWNER_PID=$$ FIELD_TEST_LABEL="$PRODUCT ios $(date +%FT%T)" bash "$HERE/lock.sh" acquire "$LOCK_TO" >&2 || exit 4
-LOCKED=1
+# FIELD_TEST_LOCK_HELD=1: the caller already holds the lock and releases it itself.
+if [ "${FIELD_TEST_LOCK_HELD:-}" != 1 ]; then
+  FIELD_TEST_OWNER_PID=$$ FIELD_TEST_LABEL="$PRODUCT ios $(date +%FT%T)" bash "$HERE/lock.sh" acquire "$LOCK_TO" >&2 || exit 4
+  LOCKED=1
+fi
 
 SLUG=$(printf '%s' "$DEVICE" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\{1,\}/-/g; s/^-//; s/-$//')
 # $$ keeps the name unique, so cleanup can never delete a simulator this run did not create.

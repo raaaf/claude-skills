@@ -39,6 +39,7 @@ Scope rule: a hit on a file **inside the diff** becomes a finding, a hit outside
 | `check-swift-deprecations.sh` | `SWIFTDEPR_RESULT=FINDINGS` | one **Minor** per `SWIFTDEPR` line, never Critical |
 | `check-token-contrast.sh` | `TOKEN_CONTRAST_RESULT=HITS` | one **Important** per `TOKEN_CONTRAST_HIT` line |
 | `check-silencing.sh` | `SILENCING_RESULT=HITS` | one finding per `SILENCING_HIT` line: `suppression-added`, `threshold-lowered`, `test-disabled` are **Important** (**Minor** with a written justification on the same line); `error-swallowed`, `test-skipped-at-runtime`, `assertions-removed` are **Minor** |
+| | `SILENCING_RESULT=FAIL` | the diff was not parsed: an incomplete review, reported under "Not completed"; no marker |
 | `check-test-count-drift.sh` | `TESTCOUNT_RESULT=MISMATCH` | no automatic finding. Compare the documented count with the real test run in Phase 4; only a runtime mismatch becomes an **Important** |
 | `check-docs-path-drift.sh` | `DOCSPATH_RESULT=FINDINGS` | one **Important** per `DOCSPATH {doc}:{line}` line |
 | `check-docs-claims.sh` | `DOCSCLAIM_RESULT=FINDINGS (N)` | one **Important** per `DOCSCLAIM {doc}:{line}: {reason}` line |

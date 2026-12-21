@@ -135,7 +135,7 @@ writes, subagents return").
                                             // 2026-09-24: headless Chromium font AA jitters 1-100 px
                                             // across runs even with --disable-gpu); byte-exact when
                                             // ImageMagick is not on PATH. Under `--full`, an entry
-                                            // whose fingerprint did NOT change but whose PNG still
+                                            // whose fingerprint did not change but whose PNG still
                                             // differs beyond this tolerance is written (truth wins)
                                             // and counted as `drift`, not `changed` -- the source is
                                             // provably unchanged, so this is render/encoder
@@ -270,7 +270,7 @@ no demo password in any repo). `screens.mjs up`'s seed step creates
 under a resolved output root, never inside the project itself -- `config.output_dir` (`~` and
 `${PROJECT_ROOT}` expand) when set, else `~/Developer/screens/<project>/`. `<project>` is
 `config.project` when set, else derived from the `~/Developer/apps/<name>/...` directory convention
-(`resolveScreensOutputRoot`/`deriveProjectSlug` in `screens.mjs`) -- NOT from git, since a project's
+(`resolveScreensOutputRoot`/`deriveProjectSlug` in `screens.mjs`) -- not from git, since a project's
 own platform subprojects are routinely independent git repos (verified live: `zeit/app` and
 `zeit/macos` are two separate repos, and a git-based slug would split one product's catalog into
 two). A family with more than one `.screens` root (several platform subprojects) gets the subpath
@@ -312,7 +312,7 @@ separate timestamp parse is needed to find a combo's oldest/newest version. Rete
 (`enforceHistoryRetention`, run once per `promote` after every combo is processed): first
 `config.history_keep` (default 5) per combo, oldest historical version deleted first; then
 `config.history_max_mb` (default 1024) for the whole project's `_history/`, oldest RUN folders
-deleted first and the CURRENT run's folder never touched even if it alone exceeds the cap; a run
+deleted first and the current run's folder never touched even if it alone exceeds the cap; a run
 folder either prune leaves empty is removed. `screens.mjs promote` also appends one JSON line to
 `runs.jsonl` per invocation: `{run_id, started_at, finished_at, commit, platform, counts: {new,
 changed, unchanged, tolerated, drift, removed, failed}, changed: [{id, combo, path, history_path,

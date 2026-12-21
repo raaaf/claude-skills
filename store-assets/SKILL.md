@@ -53,9 +53,9 @@ months, re-verify the sizes against the source URLs there before trusting them.
 ## Runtime
 
 Playwright: the target project's own `playwright`/`@playwright/test` devDependency always wins
-(any installed version, no pin comparison). Only when the project has neither, fall back to
-`npx -y playwright@<pinned version, see references/store-specs.md>` plus
-`npx playwright install chromium` with `PLAYWRIGHT_BROWSERS_PATH=~/.cache/store-assets/browsers`
+(any installed version, no pin comparison). Only when the project has neither, `render.mjs` runs
+`npm install --prefix ~/.cache/store-assets/npm playwright@<pinned version, see references/store-specs.md>`
+and its `install chromium` with `PLAYWRIGHT_BROWSERS_PATH=~/.cache/store-assets/browsers`
 (only when that cache does not already have the browser -- never re-download it, and never install
 a Chromium copy under this skill's own directory or the project's `node_modules`). ImageMagick's
 `magick` (used to sample a source screenshot's own top pixel color, `references/store-specs.md`

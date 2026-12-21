@@ -2,7 +2,7 @@
 
 Follow-through for written plans. Core rule stays: the orchestrator never edits production code itself — the executor works in its own workspace, the orchestrator reviews and renders a verdict, like a tech lead who doesn't push to the branch themselves. Concept after shadcn/improve (closing-the-loop), adapted to our skill conventions.
 
-**Two callers, two workspaces:** `/plan-it execute` ALWAYS dispatches into an isolated worktree (`{WORKDIR}` = worktree path, executor commits there). `/delegate` dispatches into the working tree by default (`{WORKDIR}` = repo root, executor does NOT commit — review happens before every commit; worktree only with `--worktree`/risk, then like plan-it). Substitute the spots marked `{WORKDIR}`/`{COMMIT_RULE}` below accordingly.
+**Two callers, two workspaces:** `/plan-it execute` always dispatches into an isolated worktree (`{WORKDIR}` = worktree path, executor commits there). `/delegate` dispatches into the working tree by default (`{WORKDIR}` = repo root, executor does not commit — review happens before every commit; worktree only with `--worktree`/risk, then like plan-it). Substitute the spots marked `{WORKDIR}`/`{COMMIT_RULE}` below accordingly.
 
 ## Contents
 
@@ -25,9 +25,9 @@ Follow-through for written plans. Core rule stays: the orchestrator never edits 
 
 Before dispatching an executor that will run `xcodebuild test` (or any simulator/build-heavy suite), check free disk space (`df -h .`); a worktree plus derived data can exhaust a nearly full disk mid-run.
 
-Start ONE executor subagent: `subagent_type: spec-executor`, `isolation: worktree`. Its own frontmatter defaults to model `sonnet`; pass an explicit `model:` in the Agent() call to override when the user names one (`/plan-it execute {plan} haiku`) — a per-call `model:` overrides the agent's own frontmatter.
+Start one executor subagent: `subagent_type: spec-executor`, `isolation: worktree`. Its own frontmatter defaults to model `sonnet`; pass an explicit `model:` in the Agent() call to override when the user names one (`/plan-it execute {plan} haiku`) — a per-call `model:` overrides the agent's own frontmatter.
 
-The prompt MUST include:
+The prompt must include:
 
 1. **The complete plan text/spec inline.** A worktree only contains committed files — an uncommitted plan isn't readable there. Never assume, always inline it (applies to both callers).
 2. The executor preamble:
@@ -40,7 +40,7 @@ The prompt MUST include:
 > what blocks. If a STOP condition occurs: stop immediately and report,
 > do not improvise.
 > {COMMIT_RULE: Worktree -> "Commit your work in the worktree (Conventional
-> Commits)." | Working tree (/delegate default) -> "Do NOT commit — the
+> Commits)." | Working tree (/delegate default) -> "Do not commit — the
 > changes stay uncommitted, review happens before every commit."}
 > Before reporting, check every claim against a real tool result from this
 > session — clearly name any failed or skipped verifications.
@@ -96,7 +96,7 @@ Note on fresh worktrees (not applicable in the working-tree case): git history y
 
 ### Review (the orchestrator's actual work)
 
-Do NOT trust the executor's report — verify it yourself (all commands in `{WORKDIR}`; in the working-tree case that's the repo root without `-C`):
+Do not trust the executor's report — verify it yourself (all commands in `{WORKDIR}`; in the working-tree case that's the repo root without `-C`):
 
 1. **Re-run every done criterion in `{WORKDIR}`.**
 2. **Scope compliance:** `git -C {WORKDIR} diff --stat` against the affected-files list. Any file outside it = review fail.
@@ -105,7 +105,7 @@ Do NOT trust the executor's report — verify it yourself (all commands in `{WOR
 
 The independent oracle step of `/delegate` (Phase 3.5, tests from a contract) is not applied in worktree execution (v1).
 
-**Judge documented deviations on merit, don't block reflexively.** "Do not improvise" prevents silent drift; an executor that minimally works around a real obstacle and explains it in NOTES acted correctly — approve if it serves the plan's goal and stays in scope. UNDOCUMENTED deviations are review fails.
+**Judge documented deviations on merit, don't block reflexively.** "Do not improvise" prevents silent drift; an executor that minimally works around a real obstacle and explains it in NOTES acted correctly — approve if it serves the plan's goal and stays in scope. Undocumented deviations are review fails.
 
 ### Verdict
 
@@ -125,4 +125,4 @@ Processes what has happened since the last session. Read `docs/plans/*.md`, per 
 - **Drifted** (drift check trips): check whether the problem still exists at all (may have been fixed incidentally). If it does: refresh the current-state sections + planned-at SHA. If it doesn't: mark as done/moot with a 1-line justification.
 - **Blocked/stalled:** investigate the obstacle in the code; rewrite the plan around it or discard it with a justification.
 
-Closing report: what's verified as implemented, what was refreshed, what was discarded, what is executable NOW.
+Closing report: what's verified as implemented, what was refreshed, what was discarded, what is executable now.

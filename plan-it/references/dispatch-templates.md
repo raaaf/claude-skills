@@ -89,11 +89,12 @@ challengers returned as later notifications). Then wait until every dispatched c
 notified before consolidating; never consolidate a partial set.
 
 `{PROJECT_GUIDELINES}` comes from Phase 0.7 (`.claude/plan-guidelines.md`); if empty, omit the block.
+This file is read as plain text: replace `${CLAUDE_SKILL_DIR}` in the prompts with the absolute skill directory named in SKILL.md Phase 3.
 
 **Product, Design, Simplicity** receive the plan + project guidelines + the drift output:
 ```
 Agent(
-  prompt: "Read agents/challenge-{dimension}.md and review this plan:
+  prompt: "Read ${CLAUDE_SKILL_DIR}/agents/challenge-{dimension}.md and review this plan:
     {PLAN_INHALT}
 
     PROJECT GUIDELINES (take precedence over generic best practices):
@@ -109,7 +110,7 @@ Agent(
 **Architecture, Risk** additionally receive the codebase context:
 ```
 Agent(
-  prompt: "Read agents/challenge-{dimension}.md and review this plan:
+  prompt: "Read ${CLAUDE_SKILL_DIR}/agents/challenge-{dimension}.md and review this plan:
     {PLAN_INHALT}
 
     PROJECT GUIDELINES (take precedence over generic best practices):
@@ -120,7 +121,7 @@ Agent(
     CORE PATTERNS: {ZENTRALE_PATTERNS}
     FRAMEWORK: {FRAMEWORK}
 
-    DRIFT CHECK: compare the plan's claims against the WORKING TREE, not only
+    DRIFT CHECK: compare the plan's claims against the working tree, not only
     committed history. The orchestrator already ran `git status --short`, `git diff --stat`
     (uncommitted) and `git diff --stat {PLANNED_AT_SHA}..HEAD`; use this output, do not
     try to run git yourself. Report 'no drift' only when all three sections are empty
@@ -170,7 +171,7 @@ Agent(
     3. Risks — What is the biggest risk the plan doesn't address?
     4. Actionability — Can a developer take the plan and start right away? Does every step have a checkable verify criterion?
 
-    MANDATORY checklist (check briefly):
+    Mandatory checklist (check briefly):
     - Monitoring/alerting blind spots: failure modes the plan doesn't make observable?
     - Existing feature overlap: similar features in the codebase that should be reused?
     - Optimization levers: parallelization, caching, batch processing — where can effort be reduced?
@@ -184,7 +185,7 @@ Agent(
       imported theme-hub-style project), open its test suite and data model there, not just the repo
       being planned in — a mismatch on the far side lands on the executor otherwise.
 
-    At the end: an overall verdict in ONE sentence.
+    At the end: an overall verdict in one sentence.
     If changes are recommended: at most 3 concrete suggestions.",
   subagent_type: general-purpose,
   model: sonnet,

@@ -51,8 +51,8 @@ The orchestrator never edits (no Edit/Write). Before the APPROVE stop message, `
 same executor one capture item: the form, the exact file, and the text or test to add. Then:
 
 - Verify the capture diff yourself: `git diff -- {capture file}` shows only that change; a new test
-  goes red with the fix reverted (`git stash` the fix file only, run the test, `git stash pop`) and
-  green with it.
+  goes red with the fix reverted and green with it. Never `git stash`: the tree is shared. Copy the
+  fixed file into a `mktemp -d` directory, undo the fix in place, run the test, copy the file back.
 - A failed capture never blocks the APPROVE. Drop it and report `Captured: failed ({reason})`.
 - The capture does not count as a REVISE round.
 
