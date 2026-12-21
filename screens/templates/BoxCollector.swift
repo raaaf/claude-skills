@@ -94,6 +94,7 @@ enum BoxCollector {
         return Size(w: be(16), h: be(20))
     }
 
+    @MainActor
     private struct Walker {
         let window: CGRect
         let scale: Double
