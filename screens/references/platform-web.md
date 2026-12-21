@@ -8,6 +8,7 @@ a `web` platform and `screens/templates/capture.spec.ts` has been scaffolded int
 
 - [Invocation](#invocation)
 - [What the spec does](#what-the-spec-does)
+- [Box sidecars](#box-sidecars)
 - [Server-side fixed clock (PHP projects, added after stage (b) STOP 2)](#server-side-fixed-clock-php-projects-added-after-stage-b-stop-2)
 - [Seeder determinism rules (scaffold checklist, added after stage (b) STOP 3)](#seeder-determinism-rules-scaffold-checklist-added-after-stage-b-stop-3)
 - [Session cookie over http: SESSION_SECURE_COOKIE=false default](#session-cookie-over-http-session_secure_cookiefalse-default)
@@ -86,6 +87,17 @@ driver must read the manifest at runtime instead of hard-coding entries").
   true`, matching the filename shape `screens.mjs promote` parses (`<entryId>__<rest>.png`);
   `promote` maps `<viewport>` to a device class (`config.axes.device_classes.web`) and drops it from
   the final filename (Output layout, `references/config-schema.md`).
+
+### Box sidecars
+
+Next to every catalog PNG the spec writes `<png>.boxes.json` (e.g. `home__filled__guest__1440x900__light.png.boxes.json`), collected by `screens/templates/boxes.ts` right before the screenshot. The driver imports it with `import { collectBoxes, writeBoxes } from './boxes'`, so `boxes.ts` is copied next to `capture.spec.ts` (`.screens/web/boxes.ts`). A collector error is logged and skips the sidecar; it never fails the capture.
+
+- Format: `{v: 1, pngSha256, size: {w, h}, scale, components: [{id, kind, label, box}], chrome: [{kind, box}], text: [{text, box}]}`. All boxes are `{x, y, w, h}` in PNG pixels (CSS px times `deviceScaleFactor`, plus scroll offset).
+- `components`: landmarks, `section`, `article`, `[role=dialog]`, `form`, `table`, `li` rows, elements with a heading child, `[data-testid]`. `id` is the `data-testid` or a short path (`main>section[2]`), `kind` is one of card, section, list-row, form, table, toolbar, nav, dialog, button, image. At most 60, largest first, anything under 48 px dropped. Boxes are clipped to visible scroll containers; `display:none`, `visibility:hidden` (manifest `mask` nodes), and opacity 0 nodes are skipped.
+- `chrome`: fixed or sticky bars at the top (`sticky-header`) or bottom (`tab-bar`), and children cut by a horizontally scrolling container (`peek`).
+- `text`: up to 300 visible text lines with boxes.
+- `pngSha256` ties the sidecar to its PNG; `screens.mjs readBoxes(png)` returns null on a missing file, parse error or mismatch.
+- `promote` moves the sidecar with its PNG: a changed PNG replaces it (the old pair goes to `_history`), a tolerated PNG keeps its old sidecar and discards the new one, a removed entry moves both to `_removed`. The macOS xcresult export carries `*.boxes.json` attachments too.
 
 ### `reload_per_viewport` (manifest flag)
 

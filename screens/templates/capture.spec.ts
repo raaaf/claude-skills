@@ -13,6 +13,7 @@
 import { test } from '@playwright/test';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { collectBoxes, writeBoxes } from './boxes';
 
 // GPU-accelerated rasterization is a known source of run-to-run sub-pixel
 // anti-aliasing jitter in headless Chromium screenshots (a handful of text
@@ -369,7 +370,11 @@ for (const entry of manifest.entries || []) {
             await waitTwoRaf(page);
 
             const filename = `${entry.id}__${state}__${role}__${viewport}__${theme}${suffix}.png`;
+            // Box sidecar (platform-web.md "Box sidecars"): collected right
+            // before the shot, never fails the capture.
+            const boxes = await collectBoxes(page).catch((err) => { console.warn(`boxes: ${filename}: ${err.message}`); return null; });
             await page.screenshot({ path: join(OUT_DIR, filename), fullPage: true });
+            if (boxes) writeBoxes(join(OUT_DIR, filename), boxes);
           }
         }
 
