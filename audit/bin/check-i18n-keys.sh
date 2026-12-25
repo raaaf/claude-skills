@@ -99,37 +99,75 @@ if [ "${#LOCALE_DIRS[@]}" -ge 2 ]; then
     # scalar or nested-array values, which covers real-world Laravel lang
     # trees; bare (implicit-index) list values are not a translation-key
     # shape and are not tracked.
-    dump_php_keys() {
+    # One process for all files: a php start per file and direction took over a minute on large lang trees.
+    # Reads the relative file names on stdin, prints "<L|R><TAB><file without .php>.<key>": L is missing in the
+    # locale, R in the reference.
+    diff_php_keys() {
       php -r '
-        $f = $argv[1];
-        $code = @file_get_contents($f);
-        if ($code === false) { exit; }
-        $tokens = @token_get_all($code);
-        if (!is_array($tokens)) { exit; }
+        function keys_of(string $f): array {
+          $code = @file_get_contents($f);
+          if ($code === false) { return []; }
+          $tokens = @token_get_all($code);
+          if (!is_array($tokens)) { return []; }
 
-        $out = [];
-        $depth = -1;
-        $frame = [];
-        $pendingKey = null;
-        $sawArrow = false;
-        $awaitingValue = false;
+          $out = [];
+          $depth = -1;
+          $frame = [];
+          $pendingKey = null;
+          $sawArrow = false;
+          $awaitingValue = false;
 
-        foreach ($tokens as $token) {
-          if (is_array($token)) {
-            $id = $token[0];
-            $text = $token[1];
+          foreach ($tokens as $token) {
+            if (is_array($token)) {
+              $id = $token[0];
+              $text = $token[1];
 
-            if ($id === T_WHITESPACE || $id === T_COMMENT || $id === T_DOC_COMMENT) {
+              if ($id === T_WHITESPACE || $id === T_COMMENT || $id === T_DOC_COMMENT) {
+                continue;
+              }
+              if ($id === T_ARRAY) {
+                continue;
+              }
+
+              if ($awaitingValue) {
+                if ($sawArrow && $pendingKey !== null && $depth >= 0 && !empty($frame[$depth]["isArray"])) {
+                  $prefix = $frame[$depth]["prefix"];
+                  $out[] = $prefix === "" ? $pendingKey : $prefix . "." . $pendingKey;
+                }
+                $awaitingValue = false;
+                $sawArrow = false;
+                $pendingKey = null;
+                continue;
+              }
+
+              if ($id === T_CONSTANT_ENCAPSED_STRING) {
+                $pendingKey = substr($text, 1, -1);
+                continue;
+              }
+              if ($id === T_LNUMBER) {
+                $pendingKey = $text;
+                continue;
+              }
+              if ($id === T_DOUBLE_ARROW) {
+                $sawArrow = true;
+                $awaitingValue = true;
+                continue;
+              }
+
+              $pendingKey = null;
               continue;
             }
-            if ($id === T_ARRAY) {
-              continue;
-            }
 
-            if ($awaitingValue) {
-              if ($sawArrow && $pendingKey !== null && $depth >= 0 && !empty($frame[$depth]["isArray"])) {
-                $prefix = $frame[$depth]["prefix"];
-                $out[] = $prefix === "" ? $pendingKey : $prefix . "." . $pendingKey;
+            if ($token === "[" || $token === "(") {
+              $depth++;
+              if ($awaitingValue && $sawArrow && $pendingKey !== null) {
+                $parentPrefix = ($depth - 1 >= 0 && !empty($frame[$depth - 1]["isArray"])) ? $frame[$depth - 1]["prefix"] : "";
+                $prefix = $parentPrefix === "" ? $pendingKey : $parentPrefix . "." . $pendingKey;
+                $frame[$depth] = ["isArray" => true, "prefix" => $prefix];
+              } elseif ($depth === 0) {
+                $frame[$depth] = ["isArray" => true, "prefix" => ""];
+              } else {
+                $frame[$depth] = ["isArray" => false, "prefix" => ""];
               }
               $awaitingValue = false;
               $sawArrow = false;
@@ -137,72 +175,55 @@ if [ "${#LOCALE_DIRS[@]}" -ge 2 ]; then
               continue;
             }
 
-            if ($id === T_CONSTANT_ENCAPSED_STRING) {
-              $pendingKey = substr($text, 1, -1);
-              continue;
-            }
-            if ($id === T_LNUMBER) {
-              $pendingKey = $text;
-              continue;
-            }
-            if ($id === T_DOUBLE_ARROW) {
-              $sawArrow = true;
-              $awaitingValue = true;
+            if ($token === "]" || $token === ")") {
+              if ($depth >= 0) {
+                unset($frame[$depth]);
+                $depth--;
+              }
+              $pendingKey = null;
+              $sawArrow = false;
+              $awaitingValue = false;
               continue;
             }
 
-            $pendingKey = null;
-            continue;
-          }
-
-          if ($token === "[" || $token === "(") {
-            $depth++;
-            if ($awaitingValue && $sawArrow && $pendingKey !== null) {
-              $parentPrefix = ($depth - 1 >= 0 && !empty($frame[$depth - 1]["isArray"])) ? $frame[$depth - 1]["prefix"] : "";
-              $prefix = $parentPrefix === "" ? $pendingKey : $parentPrefix . "." . $pendingKey;
-              $frame[$depth] = ["isArray" => true, "prefix" => $prefix];
-            } elseif ($depth === 0) {
-              $frame[$depth] = ["isArray" => true, "prefix" => ""];
-            } else {
-              $frame[$depth] = ["isArray" => false, "prefix" => ""];
-            }
-            $awaitingValue = false;
-            $sawArrow = false;
-            $pendingKey = null;
-            continue;
-          }
-
-          if ($token === "]" || $token === ")") {
-            if ($depth >= 0) {
-              unset($frame[$depth]);
-              $depth--;
-            }
             $pendingKey = null;
             $sawArrow = false;
             $awaitingValue = false;
-            continue;
           }
 
-          $pendingKey = null;
-          $sawArrow = false;
-          $awaitingValue = false;
+          return $out;
         }
 
-        echo implode("\n", $out), "\n";
-      ' "$1" 2>/dev/null | sort
+        function missing(array $from, array $in): array {
+          $left = array_count_values($in);
+          $gaps = [];
+          foreach ($from as $key) {
+            if (($left[$key] ?? 0) > 0) { $left[$key]--; continue; }
+            $gaps[] = (string) $key;
+          }
+          sort($gaps, SORT_STRING);
+
+          return $gaps;
+        }
+
+        [, $refDir, $locDir] = $argv;
+        while (($rel = fgets(STDIN)) !== false) {
+          $rel = rtrim($rel, "\n");
+          if (!is_file("$refDir/$rel") || !is_file("$locDir/$rel")) { continue; }
+          $ref = keys_of("$refDir/$rel");
+          $loc = keys_of("$locDir/$rel");
+          $name = substr($rel, 0, -4);
+          foreach (missing($ref, $loc) as $key) { echo "L\t$name.$key\n"; }
+          foreach (missing($loc, $ref) as $key) { echo "R\t$name.$key\n"; }
+        }
+      ' "$1" "$2" 2>/dev/null
     }
     for dir in "${LOCALE_DIRS[@]}"; do
       [ "$dir" = "$REF" ] && continue
       loc=$(basename "$dir")
-      while IFS= read -r relfile; do
-        ref_file="$REF/$relfile"
-        loc_file="$dir/$relfile"
-        [ -f "$ref_file" ] && [ -f "$loc_file" ] || continue
-        gaps=$(comm -23 <(dump_php_keys "$ref_file") <(dump_php_keys "$loc_file"))
-        rev_gaps=$(comm -13 <(dump_php_keys "$ref_file") <(dump_php_keys "$loc_file"))
-        [ -n "$gaps" ] && while IFS= read -r k; do report "$loc" "${relfile%.php}.$k"; done <<< "$gaps"
-        [ -n "$rev_gaps" ] && while IFS= read -r k; do report "$REF_NAME" "${relfile%.php}.$k"; done <<< "$rev_gaps"
-      done < <(cd "$REF" && find . -type f -name "*.php" | sed 's|^\./||')
+      while IFS=$'\t' read -r side key; do
+        if [ "$side" = L ]; then report "$loc" "$key"; else report "$REF_NAME" "$key"; fi
+      done < <(cd "$REF" && find . -type f -name "*.php" | sed 's|^\./||' | diff_php_keys "$REF" "$dir")
     done
   fi
 fi
@@ -231,11 +252,21 @@ if [ "${#JSON_FILES[@]}" -ge 2 ] && command -v jq >/dev/null 2>&1; then
   done
 fi
 
+# Directories that hold tracked or new files and whose path ends in $1 (regex). A find over the whole tree descends
+# into node_modules, vendor and build output; it stays as the fallback outside a git repo.
+native_dirs() {
+  { git -C "$ROOT" -c core.quotePath=false ls-files --cached --others --exclude-standard 2>/dev/null \
+      || (cd "$ROOT" && find . -type f -not -path "*/node_modules/*" -not -path "*/vendor/*" 2>/dev/null | sed 's|^\./||'); } \
+    | sed -nE "s#^((.*/)?$1)/[^/]*\$#\1#p" | sort -u \
+    | grep -Ev '(^|/)(node_modules|vendor|\.git|dist|build|Pods|DerivedData)/' \
+    | while IFS= read -r d; do [ -d "$ROOT/$d" ] && printf '%s\n' "$ROOT/$d"; done
+}
+
 # --- Mode C: iOS .lproj bundles (Localizable.strings) -------------------------
 LPROJ_DIRS=()
 while IFS= read -r d; do
   LPROJ_DIRS+=("$d")
-done < <(find "$ROOT" -type d -name "*.lproj" -not -path "*/node_modules/*" -not -path "*/vendor/*" -not -path "*/.git/*" -not -path "*/dist/*" -not -path "*/build/*" -not -path "*/Pods/*" -not -path "*/DerivedData/*" 2>/dev/null | grep -v "Base.lproj" | sort)
+done < <(native_dirs '[^/]*\.lproj' | grep -v "Base.lproj" | sort)
 
 if [ "${#LPROJ_DIRS[@]}" -ge 2 ]; then
   FOUND_ANY_SOURCE=1
@@ -261,7 +292,7 @@ if [ "${#LPROJ_DIRS[@]}" -ge 2 ]; then
 fi
 
 # --- Mode D: Android values dirs (strings.xml) ---------------------------------
-ANDROID_DEFAULT=$(find "$ROOT" -type d -name "values" -path "*/res/values" -not -path "*/node_modules/*" -not -path "*/vendor/*" -not -path "*/.git/*" -not -path "*/dist/*" -not -path "*/build/*" 2>/dev/null | head -1)
+ANDROID_DEFAULT=$(native_dirs 'res/values' | head -1)
 if [ -n "$ANDROID_DEFAULT" ] && [ -f "$ANDROID_DEFAULT/strings.xml" ]; then
   FOUND_ANY_SOURCE=1
   dump_xml_keys() {
