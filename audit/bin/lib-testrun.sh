@@ -27,7 +27,7 @@
 #   TESTRUN_NICE (10)           nice increment for admitted `suite` runs (0 = off); TESTRUN_NICE_XCODE (0) for `xcode`
 #   TESTRUN_SIM_CAP (2)         booted test simulators machine-wide; a third xcode run waits (see _tr_sim_cap_ok)
 #   TESTRUN_SIM_GRACE (300)     seconds a simulator stays booted after its last test run, then it is shut down
-#   TESTRUN_SWAP_LIMIT_PCT (80) TESTRUN_SWAP_WAIT (120)   swap gate, see _tr_extra_gate
+#   TESTRUN_SWAP_LIMIT_PCT (80) TESTRUN_SWAP_WAIT (30)    swap gate, see _tr_extra_gate
 #   TESTRUN_SIMCTL (xcrun simctl)  TESTRUN_SIM_AGES, TESTRUN_SWAPUSAGE   test overrides
 # Exported to the admitted command: TESTRUN_WORKERS (parallel test processes), TESTRUN_BROWSER_WORKERS (browser
 # processes, at most 6). Pest/Paratest has no env var for the process count, so a project script passes them on
@@ -434,8 +434,9 @@ _tr_swap_over() { _tr_swap_raw | awk -v lim="${TESTRUN_SWAP_LIMIT_PCT:-80}" "$_S
 #  - sim-cap: _TR_CAP_BLOCK from _tr_sim_cap_check (xcode runs with a known simulator id only).
 #  - swap: swap use above TESTRUN_SWAP_LIMIT_PCT (80) % of the current swap total plus memory stress holds a heavy run back, but only
 #    while another heavy run is active (waiting helps only when something will finish: this Mac sits near 95 %
-#    swap even when idle) and only for TESTRUN_SWAP_WAIT (120) seconds, far below TESTRUN_WAIT_MAX, so swap alone
-#    never ends in a give-up.
+#    swap even when idle) and only for TESTRUN_SWAP_WAIT (30) seconds, far below TESTRUN_WAIT_MAX, so swap alone
+#    never ends in a give-up. 120 until 2026-12-25: 145 runs in 30 days sat out
+#    the full wait and were then admitted anyway.
 # Swap alone is not a reason to wait (it stays high on a calm Mac): memory pressure level 2 or above, or free memory
 # under TESTRUN_SWAP_FREE_PCT (25) %, has to say so too.
 _tr_swap_stress() {
@@ -446,7 +447,7 @@ _tr_extra_gate() {
   case "$1" in xcode|suite) ;; *) return 0 ;; esac
   if [ "$1" = xcode ] && [ "${_TR_CAP_BLOCK:-0}" = 1 ]; then _TR_WHY=sim-cap; return 1; fi
   if [ "${3:-0}" -ge 1 ] && _tr_swap_over && _tr_swap_stress; then
-    if [ "${4:-0}" -lt "${TESTRUN_SWAP_WAIT:-120}" ]; then _TR_WHY=swap; return 1; fi
+    if [ "${4:-0}" -lt "${TESTRUN_SWAP_WAIT:-30}" ]; then _TR_WHY=swap; return 1; fi
     _TR_OVERRIDE=1
   fi
   return 0
