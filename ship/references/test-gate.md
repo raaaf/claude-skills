@@ -10,7 +10,7 @@ killing each other with "Early unexpected exit ... signal kill", a failure that 
 crash and is not one.
 
 `--cached` marks the declared command as the full suite: a green, flake-free run on an identical tree within
-30 minutes (same command, tool versions, lockfiles) is reused, whether `/ship`, `deploy <app> test` or an
+2 hours (same command, tool versions, lockfiles) is reused, whether `/ship`, `deploy <app> test` or an
 `/audit` that fell back to the full suite (`AFFECTED=full`) ran it, and prints `TEST_CACHE_HIT <key>`. The run is admitted as a `suite` (or `xcode`) run, watched for stalls
 and restarted once (`TEST_RESTART`). Details: `audit/CLAUDE.md`.
 
