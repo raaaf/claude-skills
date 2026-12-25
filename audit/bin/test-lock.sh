@@ -15,6 +15,8 @@
 # tr_cache_*). It also runs the command as a `suite` run: admission (two suites at once, memory-pressure
 # rule), stall watchdog and one restart. TESTRUN_CLASS=suite (set by deploy) does the same without the cache.
 # A direct unfiltered full run (`php artisan test`, `composer test`, ...) is treated as --cached too (tr_is_full_run).
+# The output is kept in <state>/test-logs; the last stderr line is `full output: <path>` (a parallel or browser run
+# logs stdout only).
 # Env: TESTRUN_CACHE_CMD overrides the cache key command; TEST_LOCK_KEY=common forces the common-dir lock key (mutate.sh); TESTRUN_DISABLE=1 restores the
 # pre-lib behaviour (lock only).
 #
@@ -279,7 +281,18 @@ fi
 # own exit code (via PIPESTATUS), stdout/stderr still stream live. Detection
 # is best-effort and fail-open -- if the temp file can't be created, fall
 # back to running the command directly exactly as before.
-ENV_CHECK=$(mktemp "${TMPDIR:-/tmp}/audit-test-lock-output.XXXXXX" 2>/dev/null) || ENV_CHECK=""
+# That file is the run log and stays in <state>/test-logs (24 h, at most 50): a caller that piped the run through tail
+# or grep reads it instead of running the tests again.
+LOG_DIR=""; KEPT_LOG=""
+if command -v _tr_state >/dev/null 2>&1; then
+  LOG_DIR="$(_tr_state)/test-logs"
+  if mkdir -p "$LOG_DIR" 2>/dev/null && chmod 700 "$LOG_DIR" 2>/dev/null; then
+    find "$LOG_DIR" -type f -mmin +1440 -delete 2>/dev/null
+    KEPT_LOG=$(mktemp "$LOG_DIR/$(date +%Y%m%d-%H%M%S).XXXXXX" 2>/dev/null) || KEPT_LOG=""
+  fi
+fi
+ENV_CHECK=$KEPT_LOG
+[ -n "$ENV_CHECK" ] || ENV_CHECK=$(mktemp "${TMPDIR:-/tmp}/audit-test-lock-output.XXXXXX" 2>/dev/null) || ENV_CHECK=""
 if [ -n "$ENV_CHECK" ]; then
   # A heavy direct run (browser, parallel) is not a simulator run: its stderr stays on stderr, only stdout is kept for the cache.
   if [ "$HEAVY" = 1 ]; then run_cmd "$@" | tee "$ENV_CHECK"; else run_cmd "$@" 2>&1 | tee "$ENV_CHECK"; fi
@@ -290,7 +303,12 @@ if [ -n "$ENV_CHECK" ]; then
   elif [ "$STATUS" -ne 0 ] && grep -qiE 'simdiskimaged|CoreSimulatorService|unable to boot device|no devices are booted|could not find.*(simulator|runtime)|no runtimes discoverable|xcresult.*(operation not permitted|permission denied)' "$ENV_CHECK" 2>/dev/null; then
     echo "TEST_LOCK_ENV_ERROR: CoreSimulator looks unreachable from this sandboxed shell (simdiskimaged/no runtimes/xcresult write denial) -- this is an environment failure, not a test failure or an incomplete fix." >&2
   fi
-  rm -f "$ENV_CHECK" 2>/dev/null
+  if [ -n "$KEPT_LOG" ]; then
+    ls -t "$LOG_DIR" | tail -n +51 | while IFS= read -r f; do rm -f "$LOG_DIR/$f"; done
+    echo "full output: $KEPT_LOG" >&2
+  else
+    rm -f "$ENV_CHECK" 2>/dev/null
+  fi
 else
   run_cmd "$@"
   STATUS=$?
