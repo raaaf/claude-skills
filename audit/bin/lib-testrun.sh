@@ -1056,10 +1056,13 @@ tr_db_drop_name() {
 
 # tr_is_full_run <word...>: true for a direct, unfiltered run of a whole suite (what an agent types when it skips
 # `deploy <app> test`), so test-lock.sh can answer a repeat from the result cache. Filters, test paths and test
-# names mean a partial run: never cached. Only commands whose runner is known are recognised.
+# names mean a partial run: never cached. Only commands whose runner is known are recognised. Quotes are ignored
+# (affected-tests.sh quotes every file), and a piped command is never full: its status is not the suite's.
 tr_is_full_run() {
   local line=" $* "
   _tr_info_run "$@" && return 1
+  case "$line" in *"|"*) return 1 ;; esac
+  line=${line//\'/}; line=${line//\"/}
   # The configured gate scripts are full runs by definition: their partial-looking flags (--exclude-group=marketing, --testsuite)
   # live inside composer.json, not on this command line.
   case "$line" in *" composer test "|*" composer test:parallel ") return 0 ;; esac
@@ -1068,7 +1071,7 @@ tr_is_full_run() {
     *) return 1 ;;
   esac
   case "$line" in
-    *" --filter"*|*" --group"*|*" --testsuite"*|*" --only"*|*" --dirty"*|*" -k "*|*" -t "*|*" --test-name"*|*" tests/"*|*" test/"*|*".php "*|*".ts "*|*".tsx "*|*".js "*|*".swift "*|*"Test "*|*"Tests "*|*" --bail"*|*" --exclude-group"*|*" --grep"*|*" --testPathPattern"*|*" --shard"*|*" --changed"*|*" --mutate"*|*" --coverage"*|*" --class"*|*" --path"*) return 1 ;;
+    *" --filter"*|*" --group"*|*" --testsuite"*|*" --only"*|*" --dirty"*|*" -k "*|*" -t "*|*" --test-name"*|*" tests/"*|*" test/"*|*".php "*|*".ts "*|*".tsx "*|*".js "*|*".jsx "*|*".mjs "*|*".cjs "*|*".swift "*|*"Test "*|*"Tests "*|*" --bail"*|*" --exclude-group"*|*" --grep"*|*" --testPathPattern"*|*" --shard"*|*" --changed"*|*" --mutate"*|*" --coverage"*|*" --class"*|*" --path"*) return 1 ;;
   esac
   return 0
 }

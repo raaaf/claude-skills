@@ -80,11 +80,14 @@ fi
 
 # A direct, unfiltered full run typed by an agent (`php artisan test`, `composer test`, `bun test`...) is cached
 # like --cached: 98 of 182 full runs repeated within 30 minutes. Filters, paths and unknown runners stay uncached
-# (lib tr_is_full_run). TEST_LOCK_NO_AUTOCACHE=1 opts out.
+# (lib tr_is_full_run). TEST_LOCK_NO_AUTOCACHE=1 opts out. A full run piped into another command is not cached
+# (the status is the pipe's), but is still admitted as a `suite` run.
+PIPED_FULL=0
 if [ "$CACHED" = 0 ] && [ "${TESTRUN_DISABLE:-}" != 1 ] && [ "${TEST_LOCK_NO_AUTOCACHE:-}" != 1 ]; then
   if [ -n "$CMD_STRING" ]; then FULL_WORDS=$CMD_STRING; else FULL_WORDS="$*"; fi
   # shellcheck disable=SC2086
-  if ( set -f; tr_is_full_run $FULL_WORDS ); then CACHED=1; fi
+  if ( set -f; tr_is_full_run $FULL_WORDS ); then CACHED=1
+  elif ( set -f; tr_is_full_run ${FULL_WORDS%%|*} ); then PIPED_FULL=1; fi
 fi
 
 # A direct browser or parallel run (tests/Browser, playwright test, --parallel, ...) is admitted as a `suite` run even
@@ -147,7 +150,7 @@ if [ "$CACHED" = 1 ] && tr_cache_hit "$REPO_ROOT" "$CACHE_CMD"; then exit 0; fi
 RUN_TREE=""; [ "$CACHED" = 1 ] && RUN_TREE=$(tr_tree "$REPO_ROOT")
 RUN_T0=$(date +%s)
 RUN_CLASS=${TESTRUN_CLASS:-}
-[ "$CACHED" = 1 ] || [ "$HEAVY" = 1 ] && RUN_CLASS=suite
+[ "$CACHED" = 1 ] || [ "$HEAVY" = 1 ] || [ "$PIPED_FULL" = 1 ] && RUN_CLASS=suite
 [ "${TESTRUN_DISABLE:-}" = 1 ] && RUN_CLASS=""
 # A command that is or calls xcodebuild (the string, or a script file among the words) runs as class
 # `xcode` (900 s stall limit, ceiling 2): as `suite` its 300 s limit would kill a quiet UI test, and the
