@@ -117,6 +117,10 @@ check "a repeated direct full run (composer test) is answered from the cache" "1
 rm -rf "$TESTRUN_STATE_DIR"; : > "$TMP/runs.count"
 for i in 1 2; do ( cd "$CR" && bash "$LOCK" --cmd "echo run >> '$TMP/runs.count'; : php artisan test --filter=Foo" >/dev/null 2>&1 ); done
 check "a repeated filtered run is never cached" "2" "$(grep -c run "$TMP/runs.count")"
+rm -rf "$TESTRUN_STATE_DIR"; : > "$TMP/runs.count"
+PIPED="echo run >> '$TMP/runs.count'; : composer test | cat; $CLASS_CMD"
+OUT=$(cd "$CR" && for i in 1 2; do bash "$LOCK" --cmd "$PIPED" 2>/dev/null; done | grep -v '^TESTRUN ' | tr '\n' ' ')
+check "a piped full run is never cached but still admitted as a suite" "2 suite suite " "$(grep -c run "$TMP/runs.count") $OUT"
 
 # A reentrant call (deploy inside /audit or /ship, both hold the lock) still reads and writes the cache, under
 # TESTRUN_CACHE_CMD: that is the key deploy's push gate looks up. Before, the exec shortcut skipped both.
