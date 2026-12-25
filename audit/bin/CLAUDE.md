@@ -27,6 +27,7 @@ Every test is a single script; there is no wrapper that runs all of them.
 | `bash audit/bin/worktree-setup.sh <worktree> <main-checkout>` | Makes a fresh worktree testable (.env, vendor, node_modules, public/build), idempotent; prints `worktree-setup: FAILED <step>` and exits 1 on failure. Called by `/worktree new` and the Feierabend daemon. A symlinked `vendor` breaks Pest ("facade root not set"), never use one. Behaviour per ecosystem: script header |
 | `bash audit/bin/worktree-setup.test.sh` | Pins `worktree-setup.sh` with fake composer/npm/bun/pnpm |
 | `bash audit/bin/worktree-cleanup.sh <worktree>` | Ends a worktree: refuses (exit 1, one line) for the main checkout, uncommitted changes or commits no remote has; kills only processes proven to belong to it (by group, never by name), drops its registered test DBs, removes worktree and branch |
+| `bash audit/bin/pre-checks.test.sh` | Pins the secret scan of `pre-checks.sh`: every pattern reported with file, line and name behind the one-grep prefilter |
 | `bash audit/bin/worktree-cleanup.test.sh` | Pins the refusals, the group kill, the registry-only DB drop, the removal of worktree and branch |
 | `bash audit/bin/audit-skip-tests.test.sh` | Pins the test block of SKILL.md Phase 4: the `AUDIT_SKIP_TESTS=1` guard (the Feierabend daemon runs the suite itself) and the `affected-tests.sh` dispatch |
 | `bash audit/bin/affected-tests.test.sh` | Pins `affected-tests.sh` (test selection per runner, fallback to the full suite) |
