@@ -38,14 +38,19 @@ cd "$ROOT" 2>/dev/null || { echo "TOKEN_CONTRAST_RESULT=SKIP (root not found)"; 
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "TOKEN_CONTRAST_RESULT=SKIP (not a git repo)"; exit 0; }
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/lib-git-base.sh"
+# Tracked and new files, never the ignored ones: a find walks node_modules, vendor and build output first.
+repo_swift_files() {
+  git -c core.quotePath=false ls-files --cached --others --exclude-standard -- "$@" 2>/dev/null \
+    | sort -u | while IFS= read -r f; do [ -f "$f" ] && printf './%s\n' "$f"; done | grep -Ev "$VENDOR_DIR_RE" || true
+}
 if [ -n "$TOKENS_OVERRIDE" ]; then
   TOKEN_FILES="$TOKENS_OVERRIDE"
 else
-  TOKEN_FILES=$(find . -type f \( -name '*Token*.swift' -o -name '*Palette*.swift' -o -name 'Color+*.swift' -o -name '*Theme*.swift' \) 2>/dev/null | grep -Ev "$VENDOR_DIR_RE" || true)
+  TOKEN_FILES=$(repo_swift_files '*.swift' | grep -E '/([^/]*(Token|Palette|Theme)[^/]*|Color\+[^/]*)\.swift$' || true)
 fi
 [ -n "$TOKEN_FILES" ] || { echo "TOKEN_CONTRAST_RESULT=SKIP (no token file found)"; exit 0; }
 if [ "$SCAN_ALL" -eq 1 ]; then
-  SWIFT_FILES=$(find . -type f -name '*.swift' 2>/dev/null | grep -Ev "$VENDOR_DIR_RE" || true)
+  SWIFT_FILES=$(repo_swift_files '*.swift')
 else
   SWIFT_FILES=$(collect_changed_files | grep -E '\.swift$' || true)
 fi
