@@ -11,7 +11,7 @@
 # word-split `$TEST_COMMAND`, so the string is handed over whole and run via `bash -c`.
 # The lock key still sees its `-destination` id.
 # `--cached` marks a FULL, unfiltered run (/audit Phase 4, /ship Phase 2b): a green run on an identical
-# tree is remembered for 30 min and a repeat prints `TEST_CACHE_HIT <key>` instead of running (lib-testrun.sh,
+# tree is remembered for 2 h and a repeat prints `TEST_CACHE_HIT <key>` instead of running (lib-testrun.sh,
 # tr_cache_*). It also runs the command as a `suite` run: admission (two suites at once, memory-pressure
 # rule), stall watchdog and one restart. TESTRUN_CLASS=suite (set by deploy) does the same without the cache.
 # A direct unfiltered full run (`php artisan test`, `composer test`, ...) is treated as --cached too (tr_is_full_run).

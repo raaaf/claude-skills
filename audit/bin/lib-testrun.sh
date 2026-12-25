@@ -899,7 +899,7 @@ tr_run() {
 
 # ==================================================================================================
 # Part 1c: result cache, test database registry, worktree cleanup
-# Env: TESTRUN_CACHE_TTL (1800) TESTRUN_TOOL_VERSIONS (fixed string instead of `php -v`/`xcodebuild -version`)
+# Env: TESTRUN_CACHE_TTL (7200) TESTRUN_TOOL_VERSIONS (fixed string instead of `php -v`/`xcodebuild -version`)
 # ==================================================================================================
 
 # --- result cache ------------------------------------------------------------------------------
@@ -958,7 +958,7 @@ tr_cache_lookup() {
   tree=$(_tr_tree "$top") && [ -n "$tree" ] || return 1
   env=$(tr_cache_envkey "$top" "$2"); now=$(_tr_now)
   while read -r ts ct ce; do
-    [ "$ce" = "$env" ] && [ $((now - ts)) -lt "${TESTRUN_CACHE_TTL:-1800}" ] || continue
+    [ "$ce" = "$env" ] && [ $((now - ts)) -lt "${TESTRUN_CACHE_TTL:-7200}" ] || continue
     if [ "$ct" = "$tree" ] || _tr_cache_delta_ok "$top" "$ct" "$tree"; then TR_CACHE_KEY="${tree}:${env}"; return 0; fi
   done < "$file"
   return 1

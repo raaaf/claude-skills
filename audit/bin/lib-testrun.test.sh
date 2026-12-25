@@ -368,9 +368,9 @@ check "a changed lockfile misses" "miss" "$(chit >/dev/null && echo hit || echo 
 rm -rf "$REPO/vendor"
 check "a changed tool version misses" "miss" "$(TESTRUN_TOOL_VERSIONS="php-other" chit >/dev/null && echo hit || echo miss)"
 
-# expiry: the stored timestamp is 31 minutes old
-F=$(cfile); awk '{ $1 = $1 - 1860; print }' "$F" > "$F.x" && mv "$F.x" "$F"
-check "an entry older than 30 minutes misses" "miss" "$(chit >/dev/null && echo hit || echo miss)"
+# expiry: the stored timestamp is 121 minutes old
+F=$(cfile); awk '{ $1 = $1 - 7260; print }' "$F" > "$F.x" && mv "$F.x" "$F"
+check "an entry older than 2 hours misses" "miss" "$(chit >/dev/null && echo hit || echo miss)"
 
 # flaky runs are never cached
 fresh_state
