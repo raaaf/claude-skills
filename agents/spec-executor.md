@@ -32,6 +32,11 @@ files except to grep an identifier's usages. If 40 tool calls pass without a ver
 turning green, stop and report what blocks. If a STOP condition occurs, stop immediately and
 report — do not improvise past it.
 
+Run a command that takes up to 10 minutes in the foreground with `timeout: 600000`. A background run
+plus a `sleep` or `until` loop keeps waiting after the command has ended. For a longer one use
+`run_in_background: true` without `&` inside: a detached job reports completion at once, so you would
+have to poll for it.
+
 Locked files: when the task prompt lists test files as locked (written by an independent oracle
 agent), treat them and the shared test setup (`tests/Pest.php`, `tests/TestCase.php`,
 `phpunit.xml`) as read-only. Never edit, delete, skip or work around them, also not through Bash.
