@@ -38,7 +38,7 @@ echo "vendor/" >> "$TMP/main/.git/info/exclude"
 { set -m; ( cd "$TMP/done" && exec sleep 300 ) & RUNPID=$!; set +m; } 2>/dev/null
 sleep 300 & OTHER=$!; SLEEPERS="$SLEEPERS $RUNPID $OTHER"
 ID="$(printf '%010d%06d' "$(date +%s)" 1)-$RUNPID"
-START=$(ps -o lstart= -p $$ | sed 's/^ *//;s/ *$//'); PST=$(ps -o lstart= -p "$RUNPID" | sed 's/^ *//;s/ *$//')
+START=$(LC_ALL=C TZ=UTC0 ps -o lstart= -p $$ | sed 's/^ *//;s/ *$//'); PST=$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$RUNPID" | sed 's/^ *//;s/ *$//')
 printf 'pid=%s\nstart=%s\nclass=suite\nstate=running\nproject=main\ncwd=%s\nargs=x\nsince=%s\npgid=%s\npgid_start=%s\n' \
   "$$" "$START" "$TMP/done" "$(date +%s)" "$RUNPID" "$PST" > "$TESTRUN_STATE_DIR/runs/$ID"
 SLUG=$(printf '%s' "$TMP/done" | shasum | cut -c1-8)

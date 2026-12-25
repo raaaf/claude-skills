@@ -7,7 +7,7 @@
 # State (never under $TMPDIR: a sandboxed shell sees a different TMPDIR, see test-gate.sh history):
 #   $STATE/runs/<id>      ticket, key=value: pid start class state project cwd args since admitted_at
 #                         progress_at pgid pgid_start. id = <microsecond stamp>-<pid>, so names sort FIFO.
-#                         A run is alive while its wrapper (pid + `ps -o lstart=`) OR its process group lives.
+#                         A run is alive while its wrapper (pid + `ps -o lstart=`, read in C/UTC) OR its process group lives.
 #   $STATE/slots/<c>.<n>  numbered mkdir slots (c = xcode | suite | global), file `id` names the holder
 #   $STATE/test-events.jsonl   one line per event, same shape as run-log.sh, plus a `TESTRUN <event> k=v`
 #                         line on stderr so a background run can be followed with the Monitor tool
@@ -41,7 +41,9 @@ _tr_state() { printf '%s' "${TESTRUN_STATE_DIR:-${TEST_GATE_STATE_DIR:-$HOME/.lo
 _tr_runs() { printf '%s/runs' "$(_tr_state)"; }
 _tr_slots() { printf '%s/slots' "$(_tr_state)"; }
 _tr_now() { date +%s; }
-_tr_lstart() { ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//;s/ *$//'; }
+# The start time identifies a process across sessions, so it is pinned: sessions with another locale or time zone
+# read a different string and pruned each other's live tickets. The xcodebuild shim (skills-personal) has its own copy.
+_tr_lstart() { LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//;s/ *$//'; }
 _tr_field() { sed -n "s/^$1=//p" "$2" 2>/dev/null | head -1; }
 _tr_nap() { sleep "$1" & wait $! 2>/dev/null; }
 
@@ -492,6 +494,15 @@ _tr_staggered() {  # <id>: another run was admitted less than TESTRUN_STAGGER se
 
 _tr_stamp() { perl -MTime::HiRes=gettimeofday -e '($s,$u)=gettimeofday; printf "%010d%06d",$s,$u' 2>/dev/null || printf '%010d000000' "$(_tr_now)"; }
 
+# _tr_ticket_new <id> <owner-pid> <class> <project> <since> <udid>: write a waiting ticket
+_tr_ticket_new() {
+  local f; f=$(_tr_ticket "$1")
+  {
+    printf 'pid=%s\nstart=%s\nclass=%s\nstate=waiting\nproject=%s\ncwd=%s\nargs=%s\nsince=%s\nudid=%s\n' \
+      "$2" "$(_tr_lstart "$2")" "$3" "$4" "$PWD" "$(printf '%s' "${TESTRUN_ARGS:-}" | tr '\n' ' ')" "$5" "$6"
+  } > "$f.tmp.$$" && mv "$f.tmp.$$" "$f"
+}
+
 # tr_admit <class> <project> [owner-pid] [udid]: wait for admission, then export TESTRUN_ID. Returns 0 when
 # admitted (also when nested, disabled or the state dir is unwritable), 75 after TESTRUN_WAIT_MAX.
 tr_admit() {
@@ -499,17 +510,15 @@ tr_admit() {
   _tr_nested && return 0
   local class=$1 project=$2 owner=${3:-$$} udid=${4:-} id t0 now waited next_notice=0 active level
   mkdir -p "$(_tr_runs)" "$(_tr_slots)" 2>/dev/null || { echo "testrun: state dir not writable, running without admission" >&2; return 0; }
-  id="$(_tr_stamp)-$owner"
-  {
-    printf 'pid=%s\nstart=%s\nclass=%s\nstate=waiting\nproject=%s\ncwd=%s\nargs=%s\nsince=%s\nudid=%s\n' \
-      "$owner" "$(_tr_lstart "$owner")" "$class" "$project" "$PWD" "$(printf '%s' "${TESTRUN_ARGS:-}" | tr '\n' ' ')" "$(_tr_now)" "$udid"
-  } > "$(_tr_ticket "$id").tmp.$$" && mv "$(_tr_ticket "$id").tmp.$$" "$(_tr_ticket "$id")"
+  id="$(_tr_stamp)-$owner"; t0=$(_tr_now)
+  _tr_ticket_new "$id" "$owner" "$class" "$project" "$t0" "$udid"
   export TESTRUN_ID=$id TESTRUN_PROJECT=$project TESTRUN_OWNER_PID=$owner
   _tr_install_traps
-  t0=$(_tr_now)
   while :; do
     tr_reap_dead_groups >/dev/null   # an orphaned group (wrapper died) must not keep its slot for good
     _tr_prune
+    # A pruner that misjudged this run (an older lib, another copy of the check) must not cost it its place.
+    [ -f "$(_tr_ticket "$id")" ] || _tr_ticket_new "$id" "$owner" "$class" "$project" "$t0" "$udid"
     _TR_WHY=""; _TR_OVERRIDE=0; _TR_CAP_BLOCK=0
     if [ "$class" = xcode ] && [ -n "$udid" ]; then _tr_sim_cap_check "$udid" "$id"; _tr_set "$id" capblocked "$_TR_CAP_BLOCK"; fi
     if _tr_gate_enter; then
