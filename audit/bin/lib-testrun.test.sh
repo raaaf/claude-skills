@@ -294,7 +294,7 @@ wd_env
 mkdir -p "$TESTRUN_STATE_DIR/runs"
 perl -e 'setpgrp(0,0); exec "sleep","300"' & DG=$!; SLEEPERS="$SLEEPERS $DG"
 sleep 0.5
-printf 'pid=999999\nstart=Thu Jan  1 00:00:00 1970\nclass=suite\nstate=running\nproject=ghost\ncwd=/x\nsince=1\npgid=%s\npgid_start=%s\n' "$DG" "$(ps -o lstart= -p "$DG" | sed 's/^ *//;s/ *$//')" > "$TESTRUN_STATE_DIR/runs/0000000000000001-999999"
+printf 'pid=999999\nstart=Thu Jan  1 00:00:00 1970\nclass=suite\nstate=running\nproject=ghost\ncwd=/x\nsince=1\npgid=%s\npgid_start=%s\n' "$DG" "$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$DG" | sed 's/^ *//;s/ *$//')" > "$TESTRUN_STATE_DIR/runs/0000000000000001-999999"
 check "a group whose wrapper died stays a live ticket" "1" "$(lib _tr_prune; tickets)"
 check "the dead-wrapper group is listed" "1" "$(lib tr_reap_dead_groups --dry | grep -c ghost)"
 lib tr_reap_dead_groups >/dev/null 2>&1
@@ -307,7 +307,7 @@ mkdir -p "$TESTRUN_STATE_DIR/runs" "$TESTRUN_STATE_DIR/slots/xcode.1"
 perl -e 'setpgrp(0,0); exec "sleep","300"' & DG2=$!; SLEEPERS="$SLEEPERS $DG2"
 sleep 0.5
 GID=0000000000000009-999998
-printf 'pid=999998\nstart=Thu Jan  1 00:00:00 1970\nclass=xcode\nstate=running\nproject=ghost\ncwd=/x\nsince=1\nadmitted_at=1\npgid=%s\npgid_start=%s\n' "$DG2" "$(ps -o lstart= -p "$DG2" | sed 's/^ *//;s/ *$//')" > "$TESTRUN_STATE_DIR/runs/$GID"
+printf 'pid=999998\nstart=Thu Jan  1 00:00:00 1970\nclass=xcode\nstate=running\nproject=ghost\ncwd=/x\nsince=1\nadmitted_at=1\npgid=%s\npgid_start=%s\n' "$DG2" "$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$DG2" | sed 's/^ *//;s/ *$//')" > "$TESTRUN_STATE_DIR/runs/$GID"
 echo "$GID" > "$TESTRUN_STATE_DIR/slots/xcode.1/id"
 sleeper; WAITER=$LAST
 check "a waiter reaps an orphaned group and takes its slot" "0 dead" "$(R=$(TESTRUN_WAIT_MAX=8 adm xcode real "$WAITER"); echo "$(rc_of "$R") $(kill -0 "$DG2" 2>/dev/null && echo alive || echo dead)")"
@@ -497,6 +497,28 @@ chmod +x "$TMP/fake-psql2"; : > "$TMP/psql2.log"; export TESTRUN_PSQL="$TMP/fake
 check "drop by name refuses a database the registry does not list" "1 0" "$(lib tr_db_drop_name zeit_testing_dev; echo -n "$? "; grep -c 'DROP' "$TMP/psql2.log")"
 check "drop by name drops a listed database and unlists it" "1 0" "$(lib tr_db_drop_name zeit_testing_aaaaaaaa; grep -c 'DROP DATABASE IF EXISTS "zeit_testing_aaaaaaaa"' "$TMP/psql2.log" | tr '\n' ' '; grep -c . "$TESTRUN_STATE_DIR/test-dbs.list")"
 unset TESTRUN_PSQL FAKE_PG_ROWS
+
+# --- ticket identity across locales, and a waiter whose ticket disappears ------------------------------
+if locale -a 2>/dev/null | grep -qx 'de_DE.UTF-8'; then
+  fresh_state
+  sleeper; LO=$LAST
+  ( export LC_ALL=de_DE.UTF-8 TZ=Europe/Berlin; adm suite zeit "$LO" >/dev/null )
+  ( export LC_ALL=C TZ=Asia/Tokyo; lib _tr_prune )
+  check "a ticket written under one locale survives a prune under another" "1" "$(tickets)"
+else
+  echo "SKIP ticket locale (de_DE.UTF-8 not installed)"; SKIPPED=$((SKIPPED + 1))
+fi
+fresh_state
+sleeper; H=$LAST; sleeper; WT=$LAST
+TESTRUN_CAP_SUITE=1 adm suite holder "$H" >/dev/null
+waiter_ticket() { ls "$TESTRUN_STATE_DIR/runs" 2>/dev/null | grep -x "[0-9]*-$WT"; }
+until_ticket() { local i=0; while [ -z "$(waiter_ticket)" ] && [ "$i" -lt 300 ]; do sleep 0.2; i=$((i + 1)); done; waiter_ticket; }
+( TESTRUN_CAP_SUITE=1 TESTRUN_WAIT_MAX=120 adm suite waiter "$WT" > "$TMP/waiter" ) &
+WAITPID=$!
+FIRST=$(until_ticket); rm -f "$TESTRUN_STATE_DIR/runs/$FIRST"
+check "a deleted waiting ticket is recreated with the same id" "$FIRST waiting" "$(until_ticket) $(sed -n 's/^state=//p' "$TESTRUN_STATE_DIR/runs/$FIRST" 2>/dev/null)"
+lib tr_release_pid "$H"; wait "$WAITPID"
+check "the recreated waiter is admitted" "0 $FIRST" "$(cat "$TMP/waiter")"
 
 # @@PARTS@@
 
