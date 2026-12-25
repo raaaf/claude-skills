@@ -10,27 +10,28 @@ trap 'rm -rf "$TMP"' EXIT
 git -C "$TMP" init -q
 GC="$TMP/.git"
 cd "$TMP" || exit 1
+export TESTRUN_STATE_DIR="$TMP/trstate"   # run logs and tickets never touch the real state dir
 FAIL=0
 check() { # name expected actual
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected [$2] got [$3]"; FAIL=$((FAIL + 1)); fi
 }
 
-check "--cmd word-splits a multi-word string" "a b" "$(bash "$LOCK" --cmd "printf '%s %s' a b" 2>&1)"
+check "--cmd word-splits a multi-word string" "a b" "$(bash "$LOCK" --cmd "printf '%s %s' a b" 2>/dev/null)"
 check "--cmd passes the exit status through" "3" "$(bash "$LOCK" --cmd "exit 3" >/dev/null 2>&1; echo $?)"
 check "--cmd without a string is a usage error" "64" "$(bash "$LOCK" --cmd >/dev/null 2>&1; echo $?)"
 check "argv form keys on the destination id" "KEYED" \
-  "$(bash "$LOCK" bash -c '[ -d "$0/claude-audit-test-lock-AAA" ] && echo KEYED' "$GC" -destination 'platform=iOS Simulator,id=AAA' 2>&1)"
+  "$(bash "$LOCK" bash -c '[ -d "$0/claude-audit-test-lock-AAA" ] && echo KEYED' "$GC" -destination 'platform=iOS Simulator,id=AAA' 2>/dev/null)"
 check "--cmd form keys on the destination id inside a quoted string" "KEYED" \
-  "$(bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock-BBB' ] && echo KEYED; : xcodebuild test -destination 'platform=iOS Simulator,id=BBB' -scheme X" 2>&1)"
+  "$(bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock-BBB' ] && echo KEYED; : xcodebuild test -destination 'platform=iOS Simulator,id=BBB' -scheme X" 2>/dev/null)"
 check "--cmd without a destination keys on the repo only" "KEYED" \
-  "$(bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock' ] && echo KEYED" 2>&1)"
+  "$(bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock' ] && echo KEYED" 2>/dev/null)"
 
 
 # A linked worktree shares the main checkout's test database, so it must take the same lock.
 git -C "$TMP" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 git -C "$TMP" worktree add -q "$TMP/wt" 2>/dev/null
 check "a linked worktree locks in the main checkout's common git dir" "KEYED" \
-  "$(cd "$TMP/wt" && bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock' ] && echo KEYED" 2>&1)"
+  "$(cd "$TMP/wt" && bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock' ] && echo KEYED" 2>/dev/null)"
 
 # A waiter prints a progress line, so a caller's output-stall watchdog (deploy's test gate)
 # does not mistake waiting for the lock for a hung test run.
@@ -60,12 +61,12 @@ check "a nested call leaves the parent's lock to the parent" "gone" "$([ -d "$GC
 WTGIT=$(git -C "$TMP/wt" rev-parse --path-format=absolute --git-dir)
 mkdir -p "$TMP/wt/.claude"; printf 'test-isolation: worktree\n' > "$TMP/wt/.claude/ship.md"
 check "a flagged linked worktree locks on its own git dir" "KEYED" \
-  "$(cd "$TMP/wt" && bash "$LOCK" --cmd "[ -d '$WTGIT/claude-audit-test-lock' ] && [ ! -d '$GC/claude-audit-test-lock' ] && echo KEYED" 2>&1)"
+  "$(cd "$TMP/wt" && bash "$LOCK" --cmd "[ -d '$WTGIT/claude-audit-test-lock' ] && [ ! -d '$GC/claude-audit-test-lock' ] && echo KEYED" 2>/dev/null)"
 check "TEST_LOCK_KEY=common keeps the shared key for a flagged worktree" "KEYED" \
-  "$(cd "$TMP/wt" && TEST_LOCK_KEY=common bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock' ] && echo KEYED" 2>&1)"
+  "$(cd "$TMP/wt" && TEST_LOCK_KEY=common bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock' ] && echo KEYED" 2>/dev/null)"
 mkdir -p "$TMP/.claude"; printf 'test-isolation: worktree\n' > "$TMP/.claude/ship.md"
 check "the main checkout keeps the shared key even with the flag" "KEYED" \
-  "$(bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock' ] && echo KEYED" 2>&1)"
+  "$(bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock' ] && echo KEYED" 2>/dev/null)"
 rm -rf "$TMP/.claude" "$TMP/wt/.claude"
 
 # test-isolation: process (every run has its own DB) takes no repo lock: a held lock does not block it,
@@ -77,13 +78,13 @@ check "process isolation runs past a held lock without taking it" "RAN" \
 check "process isolation leaves the other holder's lock alone" "held" "$([ -d "$GC/claude-audit-test-lock" ] && echo held || echo gone)"
 rmdir "$GC/claude-audit-test-lock"
 check "process isolation still locks a simulator destination" "KEYED" \
-  "$(bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock-CCC' ] && echo KEYED; : xcodebuild test -destination 'platform=iOS Simulator,id=CCC'" 2>&1)"
+  "$(bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock-CCC' ] && echo KEYED; : xcodebuild test -destination 'platform=iOS Simulator,id=CCC'" 2>/dev/null)"
 check "process isolation still locks for TEST_LOCK_KEY=common" "KEYED" \
-  "$(TEST_LOCK_KEY=common bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock' ] && echo KEYED" 2>&1)"
+  "$(TEST_LOCK_KEY=common bash "$LOCK" --cmd "[ -d '$GC/claude-audit-test-lock' ] && echo KEYED" 2>/dev/null)"
 rm -rf "$TMP/.claude"
 
 # Admission: TESTRUN_CLASS=suite runs the command as an admitted suite run, TESTRUN_DISABLE=1 does not.
-export TESTRUN_STATE_DIR="$TMP/trstate" TESTRUN_PRESSURE=1 TESTRUN_FREE_PCT=50 TESTRUN_STAGGER=0 TESTRUN_TOOL_VERSIONS=fixed
+export TESTRUN_PRESSURE=1 TESTRUN_FREE_PCT=50 TESTRUN_STAGGER=0 TESTRUN_TOOL_VERSIONS=fixed
 COUNT_CMD='ls "$TESTRUN_STATE_DIR/runs" 2>/dev/null | grep -vc "\\." ; :'
 check "a suite run is admitted for the duration of the command" "1" "$(TESTRUN_CLASS=suite bash "$LOCK" --cmd "$COUNT_CMD" 2>/dev/null | grep -v '^TESTRUN' | head -1)"
 check "the ticket is gone afterwards" "0" "$(ls "$TESTRUN_STATE_DIR/runs" 2>/dev/null | grep -vc '\.')"
@@ -132,6 +133,19 @@ check "the same wrapped call again is answered from that entry" "1" "$(grep -c r
 rm -rf "$TESTRUN_STATE_DIR"; : > "$TMP/runs.count"; echo a > "$CR/a"
 for i in 1 2; do ( cd "$CR" && bash "$LOCK" --cached --cmd "echo changed-\$RANDOM >> '$CR/a'; echo run >> '$TMP/runs.count'" >/dev/null 2>&1 ); done
 check "a run that modifies the tree is not served from its own post-run state" "2" "$(grep -c run "$TMP/runs.count")"
-unset TESTRUN_STATE_DIR
+
+# The run log is kept and named on the last stderr line; stdout and the exit code stay as they were.
+rm -rf "$TESTRUN_STATE_DIR"
+LOGS="$TESTRUN_STATE_DIR/test-logs"
+bash "$LOCK" --cmd "echo out; echo err >&2; exit 3" >"$TMP/o" 2>"$TMP/e"; RC=$?
+LOG=$(tail -n 1 "$TMP/e" | sed -n 's/^full output: //p')
+check "stdout and exit code are unchanged" "3 out err" "$RC $(tr '\n' ' ' < "$TMP/o" | sed 's/ $//')"
+check "the last stderr line names a log that holds the whole output" "out err" "$(tr '\n' ' ' < "$LOG" | sed 's/ $//')"
+check "the log lives in a 700 directory under the state dir" "yes drwx------" "$([ "${LOG%/*}" = "$LOGS" ] && echo yes || echo no) $(ls -ld "$LOGS" | cut -c1-10)"
+touch -t 202001010000 "$LOGS/old"
+i=0; while [ "$i" -lt 55 ]; do : > "$LOGS/filler$i"; i=$((i + 1)); done; touch -t "$(date -v-1H +%Y%m%d%H%M)" "$LOGS"/filler*
+bash "$LOCK" --cmd "true" >/dev/null 2>"$TMP/e"
+check "logs older than 24 h go, at most 50 stay, the newest among them" "gone 50 kept" \
+  "$([ -e "$LOGS/old" ] && echo there || echo gone) $(ls "$LOGS" | grep -c .) $([ -e "$(sed -n 's/^full output: //p' "$TMP/e")" ] && echo kept || echo lost)"
 
 [ "$FAIL" -eq 0 ] && echo "TEST_LOCK_TEST=OK" || { echo "TEST_LOCK_TEST=FAIL ($FAIL)"; exit 1; }
