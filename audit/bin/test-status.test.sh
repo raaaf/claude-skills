@@ -87,5 +87,13 @@ rm -f "$CACHE"; mkdir "$CACHE.lock"
 OUT=$(bash "$STATUS" --cached 600)
 check "a held lock without any cache computes it itself" "yes no" "$(called) $([ -e "$CACHE" ] && echo yes || echo no)"
 rmdir "$CACHE.lock"
+echo marker > "$CACHE"; touch -t 202001010000 "$CACHE"
+chmod 555 "$TESTRUN_STATE_DIR"
+OUT=$(bash "$STATUS" --cached 600 2>/dev/null)
+chmod 755 "$TESTRUN_STATE_DIR"
+check "an unwritable state dir does not serve the old cache forever" "0" "$(printf '%s\n' "$OUT" | grep -c '^marker$')"
+usage_exit() { bash "$STATUS" "$@" >/dev/null 2>&1; echo $?; }
+check "--cached without a number, with a word or with --reap is a usage error" "64 64 64" \
+  "$(usage_exit --cached) $(usage_exit --cached x) $(usage_exit --cached 5 --reap)"
 
 [ "$FAIL" -eq 0 ] && echo "TEST_STATUS_TEST=OK" || { echo "TEST_STATUS_TEST=FAIL ($FAIL)"; exit 1; }

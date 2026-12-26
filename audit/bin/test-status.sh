@@ -101,12 +101,11 @@ listing() {
 cache="$(_tr_state)/test-status.cache"; lock="$cache.lock"
 _younger "$cache" "$CACHED" && exec cat "$cache"
 mkdir -p "$(_tr_state)" 2>/dev/null
-if ! mkdir "$lock" 2>/dev/null; then
-  # A lock older than 60 s belongs to a refresher that died.
-  if _younger "$lock" 60 || ! { rmdir "$lock" && mkdir "$lock"; } 2>/dev/null; then
-    [ -f "$cache" ] && exec cat "$cache"
-    listing; exit
-  fi
+# A lock older than 60 s belongs to a refresher that died.
+if ! mkdir "$lock" 2>/dev/null && { _younger "$lock" 60 || ! { rmdir "$lock" && mkdir "$lock"; } 2>/dev/null; }; then
+  # The old copy is only good enough while a live refresher is replacing it.
+  _younger "$lock" 60 && [ -f "$cache" ] && exec cat "$cache"
+  listing; exit
 fi
 tmp="$cache.tmp.$$"
 trap 'rm -f "$tmp"; rmdir "$lock" 2>/dev/null' EXIT
