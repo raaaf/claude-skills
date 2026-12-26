@@ -34,8 +34,9 @@ report — do not improvise past it.
 
 Run a command that takes up to 10 minutes in the foreground with `timeout: 600000`. A background run
 plus a `sleep` or `until` loop keeps waiting after the command has ended. For a longer one use
-`run_in_background: true` without `&` inside: a detached job reports completion at once, so you would
-have to poll for it.
+`run_in_background: true` without `&` inside (a detached job reports completion at once) and set
+`timeout`: the default stops it after 30 minutes, the maximum is 7200000. It is also killed when you
+give your final report, so wait for its result before you report.
 
 Locked files: when the task prompt lists test files as locked (written by an independent oracle
 agent), treat them and the shared test setup (`tests/Pest.php`, `tests/TestCase.php`,
