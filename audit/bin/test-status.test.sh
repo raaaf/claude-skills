@@ -66,4 +66,34 @@ check "--reap kills the group without a wrapper and drops its ticket" "dead 1" "
 check "--reap kills the in-scope playwright orphan, not the outside one" "0 1" "$(pgrep -f "$TMP/scope/playwright" | grep -c .) $(pgrep -f "$TMP/other/playwright" | grep -c .)"
 check "the live run survives --reap" "alive" "$(kill -0 "$LIVE" 2>/dev/null && echo alive || echo dead)"
 
+# --cached: a simctl stub leaves a mark, so a served copy is told apart from a recomputed one
+printf '#!/bin/bash\ntouch "%s/simctl.called"\nexec "%s" "$@"\n' "$TMP" "$TESTRUN_SIMCTL" > "$TMP/simctl"; chmod +x "$TMP/simctl"
+export TESTRUN_SIMCTL="$TMP/simctl"
+CACHE="$TESTRUN_STATE_DIR/test-status.cache"
+called() { [ -e "$TMP/simctl.called" ] && echo yes || echo no; rm -f "$TMP/simctl.called"; }
+OUT=$(bash "$STATUS" --cached 600)
+check "without a cache it computes the listing and stores it" "yes yes" "$(called) $([ "$(cat "$CACHE")" = "$OUT" ] && echo yes || echo no)"
+echo marker > "$CACHE"
+check "a fresh cache is served without calling simctl" "marker no" "$(bash "$STATUS" --cached 600) $(called)"
+touch -t 202001010000 "$CACHE"; mkdir "$CACHE.lock"
+check "a held lock serves the old cache" "marker no" "$(bash "$STATUS" --cached 600) $(called)"
+touch -t 202001010000 "$CACHE.lock"
+OUT=$(bash "$STATUS" --cached 600)
+check "a stale lock is taken over, refreshed and released" "yes 0 no" "$(called) $(grep -c '^marker$' "$CACHE") $([ -d "$CACHE.lock" ] && echo yes || echo no)"
+echo marker > "$CACHE"; touch -t 202001010000 "$CACHE"
+OUT=$(bash "$STATUS" --cached 600)
+check "an expired cache is recomputed" "yes 0" "$(called) $(grep -c '^marker$' "$CACHE")"
+rm -f "$CACHE"; mkdir "$CACHE.lock"
+OUT=$(bash "$STATUS" --cached 600)
+check "a held lock without any cache computes it itself" "yes no" "$(called) $([ -e "$CACHE" ] && echo yes || echo no)"
+rmdir "$CACHE.lock"
+echo marker > "$CACHE"; touch -t 202001010000 "$CACHE"
+chmod 555 "$TESTRUN_STATE_DIR"
+OUT=$(bash "$STATUS" --cached 600 2>/dev/null)
+chmod 755 "$TESTRUN_STATE_DIR"
+check "an unwritable state dir does not serve the old cache forever" "0" "$(printf '%s\n' "$OUT" | grep -c '^marker$')"
+rc_of() { bash "$STATUS" "$@" >/dev/null 2>&1; echo $?; }
+check "--cached without a number, with a word or with --reap is a usage error" "64 64 64" \
+  "$(rc_of --cached) $(rc_of --cached x) $(rc_of --cached 5 --reap)"
+
 [ "$FAIL" -eq 0 ] && echo "TEST_STATUS_TEST=OK" || { echo "TEST_STATUS_TEST=FAIL ($FAIL)"; exit 1; }
