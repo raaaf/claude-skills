@@ -45,6 +45,7 @@ Every test is a single script; there is no wrapper that runs all of them.
 | `bash audit/bin/orch-tree-hash.test.sh` | Pins `tree-hash.sh` (via `orch_tree_hash`): untracked non-ignored files count, ignored ones do not, the real index stays untouched, the hash equals HEAD's tree after `git add -A` and commit |
 | `bash audit/bin/unaudited-base.test.sh` | Pins the quick-fix collection (`orch_unaudited_*`) |
 | `bash audit/bin/check-silencing.test.sh` | Pins `check-silencing.sh` |
+| `bash audit/bin/check-i18n-keys.test.sh` | Pins `check-i18n-keys.sh` (PHP key gaps with absolute and relative root, aborted php is never OK, Android default from the main source set) |
 | `bash audit/bin/classify-diff.test.sh` | Pins the prose/code classification of path lists |
 | `bash audit/bin/orch-ship-grant.test.sh` | Pins `orch_ship_grant`, `orch_deploy_approve` and `orch_deploy_approved` |
 | `bash audit/bin/orch-tidy-branches.test.sh` | Pins `orch_tidy_branches` (which local branches the tidy phase may delete; read-only) |

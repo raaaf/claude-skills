@@ -216,14 +216,22 @@ if [ "${#LOCALE_DIRS[@]}" -ge 2 ]; then
           foreach (missing($ref, $loc) as $key) { echo "L\t$name.$key\n"; }
           foreach (missing($loc, $ref) as $key) { echo "R\t$name.$key\n"; }
         }
+        // Sentinel: without it the caller knows that php died before the last file.
+        echo "E\t\n";
       ' "$1" "$2" 2>/dev/null
     }
     for dir in "${LOCALE_DIRS[@]}"; do
       [ "$dir" = "$REF" ] && continue
       loc=$(basename "$dir")
+      complete=0
       while IFS=$'\t' read -r side key; do
-        if [ "$side" = L ]; then report "$loc" "$key"; else report "$REF_NAME" "$key"; fi
-      done < <(cd "$REF" && find . -type f -name "*.php" | sed 's|^\./||' | diff_php_keys "$REF" "$dir")
+        case "$side" in
+          L) report "$loc" "$key" ;;
+          R) report "$REF_NAME" "$key" ;;
+          E) complete=1 ;;
+        esac
+      done < <( (cd "$REF" && find . -type f -name "*.php" | sed 's|^\./||') | diff_php_keys "$REF" "$dir")
+      [ "$complete" = 1 ] || report "$loc" "(php key comparison aborted)"
     done
   fi
 fi
@@ -292,7 +300,10 @@ if [ "${#LPROJ_DIRS[@]}" -ge 2 ]; then
 fi
 
 # --- Mode D: Android values dirs (strings.xml) ---------------------------------
-ANDROID_DEFAULT=$(native_dirs 'res/values' | head -1)
+# The main source set holds the default strings; debug and androidTest sort before it.
+ANDROID_DIRS=$(native_dirs 'res/values')
+ANDROID_DEFAULT=$(printf '%s\n' "$ANDROID_DIRS" | grep '/src/main/res/values' | head -1)
+[ -n "$ANDROID_DEFAULT" ] || ANDROID_DEFAULT=$(printf '%s\n' "$ANDROID_DIRS" | head -1)
 if [ -n "$ANDROID_DEFAULT" ] && [ -f "$ANDROID_DEFAULT/strings.xml" ]; then
   FOUND_ANY_SOURCE=1
   dump_xml_keys() {
