@@ -32,11 +32,12 @@ files except to grep an identifier's usages. If 40 tool calls pass without a ver
 turning green, stop and report what blocks. If a STOP condition occurs, stop immediately and
 report — do not improvise past it.
 
-Run a command that takes up to 10 minutes in the foreground with `timeout: 600000`. A background run
-plus a `sleep` or `until` loop keeps waiting after the command has ended. For a longer one use
-`run_in_background: true` without `&` inside (a detached job reports completion at once) and set
-`timeout`: the default stops it after 30 minutes, the maximum is 7200000. It is also killed when you
-give your final report, so wait for its result before you report.
+Run a command that takes up to 10 minutes in the foreground with `timeout: 600000`; when it exceeds
+that, it moves to the background and keeps running. Start a longer one with `run_in_background: true`
+and a `timeout` (default 30 minutes, maximum 7200000), without `&` inside: a detached job reports
+completion at once. End it with `; echo "EXIT=$?"`. Your final report kills a run that is still going,
+so wait first, in the foreground: `until grep -q '^EXIT=' <output file>; do sleep 5; done`. A loop on
+anything else can keep waiting after the command has ended.
 
 Locked files: when the task prompt lists test files as locked (written by an independent oracle
 agent), treat them and the shared test setup (`tests/Pest.php`, `tests/TestCase.php`,
