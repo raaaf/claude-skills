@@ -51,11 +51,13 @@ for id in $(_tr_live_ids); do
 done
 
 # 2. orphans (parent 1) whose cwd is in the worktree, by their group
-for pid in $(ps -ax -o pid=,ppid= 2>/dev/null | awk '$2 == 1 { print $1 }'); do
-  c=$(_tr_cwd "$pid"); [ -n "$c" ] || continue
+# (one lsof for all of them: a call per process took over a minute with several hundred orphans)
+ORPHANS=$(ps -ax -o pid=,ppid= 2>/dev/null | awk '$2 == 1 { printf "%s%s", s, $1; s = "," }')
+while IFS=' ' read -r pid c; do
+  [ -n "$c" ] || continue
   inside "$(cd "$c" 2>/dev/null && pwd -P || echo "$c")" || continue
   tr_kill_orphan "$pid" worktree-cleanup-orphan
-done
+done < <([ -n "$ORPHANS" ] && lsof -a -p "$ORPHANS" -d cwd -Fpn 2>/dev/null | awk '/^p/ { p = substr($0, 2) } /^n/ { print p, substr($0, 2) }')
 
 tr_worktree_cleanup "$WT"
 
