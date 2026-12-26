@@ -484,6 +484,10 @@ check "TESTRUN_NICE=0 switches the priority drop off" "0" "$(TESTRUN_NICE=0 nice
 
 check "a bare full-suite command counts as a full run" "yes yes yes" "$(lib tr_is_full_run php artisan test && echo -n 'yes '; lib tr_is_full_run composer test && echo -n 'yes '; lib tr_is_full_run bun test && echo yes)"
 check "filters, paths and suites are partial runs" "no no no no" "$(for c in 'php artisan test --filter=Foo' 'php artisan test tests/Unit/FooTest.php' 'php artisan test --testsuite=Unit' 'bun test src/a.test.ts'; do lib tr_is_full_run $c && echo -n 'yes ' || echo -n 'no '; done | sed 's/ $//')"
+# quoted words as affected-tests.sh emits them inside a --cmd string (test-lock.sh splits it without unquoting)
+full_str() { ( . "$LIB"; set -f; tr_is_full_run $1 && echo -n 'yes ' || echo -n 'no ' ); }
+check "quoted test file arguments are partial runs" "no no no no no " "$(for c in "php artisan test 'tests/Feature/ATest.php'" "bun test './a.test.ts'" 'vendor/bin/pest "src/ATest.php"' "npm test './a.spec.jsx'" "bun test './a.test.mjs'"; do full_str "$c"; done)"
+check "a piped command is never a full run" "no no no " "$(for c in 'php artisan test 2>&1 | tail -20' 'composer test | grep FAIL' 'bun test|tail'; do full_str "$c"; done)"
 check "an unknown runner is never a full run" "no" "$(lib tr_is_full_run make check && echo yes || echo no)"
 
 fresh_state; mkdir -p "$TESTRUN_STATE_DIR"
