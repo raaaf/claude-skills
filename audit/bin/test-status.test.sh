@@ -92,8 +92,8 @@ chmod 555 "$TESTRUN_STATE_DIR"
 OUT=$(bash "$STATUS" --cached 600 2>/dev/null)
 chmod 755 "$TESTRUN_STATE_DIR"
 check "an unwritable state dir does not serve the old cache forever" "0" "$(printf '%s\n' "$OUT" | grep -c '^marker$')"
-usage_exit() { bash "$STATUS" "$@" >/dev/null 2>&1; echo $?; }
+rc_of() { bash "$STATUS" "$@" >/dev/null 2>&1; echo $?; }
 check "--cached without a number, with a word or with --reap is a usage error" "64 64 64" \
-  "$(usage_exit --cached) $(usage_exit --cached x) $(usage_exit --cached 5 --reap)"
+  "$(rc_of --cached) $(rc_of --cached x) $(rc_of --cached 5 --reap)"
 
 [ "$FAIL" -eq 0 ] && echo "TEST_STATUS_TEST=OK" || { echo "TEST_STATUS_TEST=FAIL ($FAIL)"; exit 1; }
