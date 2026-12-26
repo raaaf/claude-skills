@@ -122,6 +122,9 @@ rm -rf "$TESTRUN_STATE_DIR"; : > "$TMP/runs.count"
 PIPED="echo run >> '$TMP/runs.count'; : composer test | cat; $CLASS_CMD"
 OUT=$(cd "$CR" && for i in 1 2; do bash "$LOCK" --cmd "$PIPED" 2>/dev/null; done | grep -v '^TESTRUN ' | tr '\n' ' ')
 check "a piped full run is never cached but still admitted as a suite" "2 suite suite " "$(grep -c run "$TMP/runs.count") $OUT"
+rm -rf "$TESTRUN_STATE_DIR"
+OUT=$(cd "$CR" && bash "$LOCK" --cmd "$CLASS_CMD; : | cat && : composer test" 2>/dev/null | grep -v '^TESTRUN ' | tr '\n' ' ')
+check "a full run after a pipe is admitted as a suite too" "suite " "$OUT"
 
 # A reentrant call (deploy inside /audit or /ship, both hold the lock) still reads and writes the cache, under
 # TESTRUN_CACHE_CMD: that is the key deploy's push gate looks up. Before, the exec shortcut skipped both.

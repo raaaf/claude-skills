@@ -89,7 +89,9 @@ if [ "$CACHED" = 0 ] && [ "${TESTRUN_DISABLE:-}" != 1 ] && [ "${TEST_LOCK_NO_AUT
   if [ -n "$CMD_STRING" ]; then FULL_WORDS=$CMD_STRING; else FULL_WORDS="$*"; fi
   # shellcheck disable=SC2086
   if ( set -f; tr_is_full_run $FULL_WORDS ); then CACHED=1
-  elif ( set -f; tr_is_full_run ${FULL_WORDS%%|*} ); then PIPED_FULL=1; fi
+  else   # the full run can stand on either side of a pipe: `npm run build | tail -3 && php artisan test`
+    if ( set -f; IFS='|'; for seg in $FULL_WORDS; do IFS=$' \t\n'; tr_is_full_run $seg && exit 0; done; exit 1 ); then PIPED_FULL=1; fi
+  fi
 fi
 
 # A direct browser or parallel run (tests/Browser, playwright test, --parallel, ...) is admitted as a `suite` run even
