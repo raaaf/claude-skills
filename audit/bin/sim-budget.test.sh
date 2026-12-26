@@ -175,7 +175,7 @@ check "playwright test gets --workers" "npx playwright test --workers=5" "$(bash
 check "argv form: --parallel gets the worker count" "vendor/bin/pest --parallel --processes=5" "$(bash "$HERE/test-lock.sh" echo vendor/bin/pest --parallel 2>/dev/null)"
 check "TESTRUN_DISABLE=1 leaves the command alone" "vendor/bin/pest --parallel" "$(TESTRUN_DISABLE=1 bash "$HERE/test-lock.sh" --cmd "echo vendor/bin/pest --parallel" 2>/dev/null)"
 check "a heavy run keeps stdout clean of stderr" "out" "$(bash "$HERE/test-lock.sh" --cmd "echo out; echo err >&2 # vendor/bin/pest --parallel" 2>/dev/null)"
-check "a heavy run keeps its stderr on stderr" "err" "$(bash "$HERE/test-lock.sh" --cmd "echo out; echo err >&2 # vendor/bin/pest --parallel" 2>&1 >/dev/null | grep -v '^TESTRUN')"
+check "a heavy run keeps its stderr on stderr" "err" "$(bash "$HERE/test-lock.sh" --cmd "echo out; echo err >&2 # vendor/bin/pest --parallel" 2>&1 >/dev/null | grep -v -e '^TESTRUN' -e '^full output: ')"
 check "a heavy run keeps the exit code" "7" "$(bash "$HERE/test-lock.sh" --cmd "exit 7 # vendor/bin/pest --parallel" >/dev/null 2>&1; echo $?)"
 
 [ "$FAIL" -eq 0 ] && echo "SIM_BUDGET_TEST=OK" || { echo "SIM_BUDGET_TEST=FAIL ($FAIL)"; exit 1; }
