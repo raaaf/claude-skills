@@ -76,6 +76,10 @@ SECRET_PATTERN_REGEXES=(
   '(api[_-]?key|secret|password|token|passwd)["\x27 ]*[:=]["\x27 ]*[A-Za-z0-9/+=_-]{16,}'
 )
 
+# All patterns as one alternation, to drop harmless lines with one grep per file
+# before the per-line matching below, which starts up to 20 processes per line.
+SECRET_ANY=$(IFS='|'; printf '%s' "${SECRET_PATTERN_REGEXES[*]}")
+
 # Prints the name of the first pattern matching $1 on stdout; fails silently
 # (no output) if nothing matches. Never echoes the matched text itself.
 match_secret_pattern() {
@@ -144,7 +148,7 @@ while IFS= read -r changed_file; do
     # as a grep argv word (it only ever flows through stdin, inside
     # match_secret_pattern).
     SECRET_FINDINGS+="$changed_file:$line_no: $pattern_name"$'\n'
-  done <<< "$pairs"
+  done < <(printf '%s\n' "$pairs" | grep -aiE -e "$SECRET_ANY")
 done <<< "$CHANGED"
 SECRET_FINDINGS="${SECRET_FINDINGS%$'\n'}"
 
