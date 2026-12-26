@@ -281,10 +281,10 @@ fi
 # own exit code (via PIPESTATUS), stdout/stderr still stream live. Detection
 # is best-effort and fail-open -- if the temp file can't be created, fall
 # back to running the command directly exactly as before.
-# That file is the run log and stays in <state>/test-logs (24 h, at most 50): a caller that piped the run through tail
+# That file is the run log and stays in <state>/test-logs (24 h, about 50): a caller that piped the run through tail
 # or grep reads it instead of running the tests again.
 LOG_DIR=""; KEPT_LOG=""
-if command -v _tr_state >/dev/null 2>&1; then
+if [ "${TESTRUN_DISABLE:-}" != 1 ] && command -v _tr_state >/dev/null 2>&1; then
   LOG_DIR="$(_tr_state)/test-logs"
   if mkdir -p "$LOG_DIR" 2>/dev/null && chmod 700 "$LOG_DIR" 2>/dev/null; then
     find "$LOG_DIR" -type f -mmin +1440 -delete 2>/dev/null
@@ -304,7 +304,8 @@ if [ -n "$ENV_CHECK" ]; then
     echo "TEST_LOCK_ENV_ERROR: CoreSimulator looks unreachable from this sandboxed shell (simdiskimaged/no runtimes/xcresult write denial) -- this is an environment failure, not a test failure or an incomplete fix." >&2
   fi
   if [ -n "$KEPT_LOG" ]; then
-    ls -t "$LOG_DIR" | tail -n +51 | while IFS= read -r f; do rm -f "$LOG_DIR/$f"; done
+    # A log written to in the last 30 min may belong to a run that is still going (stall limit 15 min).
+    ls -t "$LOG_DIR" | tail -n +51 | while IFS= read -r f; do find "$LOG_DIR/$f" -mmin +30 -delete 2>/dev/null; done
     echo "full output: $KEPT_LOG" >&2
   else
     rm -f "$ENV_CHECK" 2>/dev/null

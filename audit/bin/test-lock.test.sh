@@ -145,7 +145,11 @@ check "the log lives in a 700 directory under the state dir" "yes drwx------" "$
 touch -t 202001010000 "$LOGS/old"
 i=0; while [ "$i" -lt 55 ]; do : > "$LOGS/filler$i"; i=$((i + 1)); done; touch -t "$(date -v-1H +%Y%m%d%H%M)" "$LOGS"/filler*
 bash "$LOCK" --cmd "true" >/dev/null 2>"$TMP/e"
-check "logs older than 24 h go, at most 50 stay, the newest among them" "gone 50 kept" \
+check "logs older than 24 h go, 50 stay, the newest among them" "gone 50 kept" \
   "$([ -e "$LOGS/old" ] && echo there || echo gone) $(ls "$LOGS" | grep -c .) $([ -e "$(sed -n 's/^full output: //p' "$TMP/e")" ] && echo kept || echo lost)"
+touch "$LOGS"/*; i=0; while [ "$i" -lt 5 ]; do : > "$LOGS/fresh$i"; i=$((i + 1)); done
+bash "$LOCK" --cmd "true" >/dev/null 2>&1
+check "the limit spares fresh logs, a run may still write to them" "56" "$(ls "$LOGS" | grep -c .)"
+check "TESTRUN_DISABLE=1 keeps no log" "0 56" "$(TESTRUN_DISABLE=1 bash "$LOCK" --cmd "true" 2>&1 | grep -c '^full output') $(ls "$LOGS" | grep -c .)"
 
 [ "$FAIL" -eq 0 ] && echo "TEST_LOCK_TEST=OK" || { echo "TEST_LOCK_TEST=FAIL ($FAIL)"; exit 1; }
