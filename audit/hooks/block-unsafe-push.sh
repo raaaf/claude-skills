@@ -48,6 +48,15 @@ REPO_OPT='(-C[[:space:]]+|--(git-dir|work-tree)[=[:space:]]|GIT_DIR=|GIT_WORK_TR
 collapsed=$(printf '%s' "$cmd" | sed -E \
   -e "s/$REPO_OPT(\"?[^[:space:]\"]*)($SUBST)/\\1\\3\$_/g" \
   -e "s/$REPO_OPT"'"[^"]*\$[^"]*"/\1$_/g')
+# A literal path with spaces (quoted or backslash-escaped) becomes one word too: a blank turns into \001, turned back
+# when the repo is read below; a quoted ; & or | turns into `$`, because the segment split cannot tell it apart.
+SP=$(printf '\001')
+DQ="($REPO_OPT[^[:space:]\"']*\"[^\"[:blank:];&|]*)"
+SQ="($REPO_OPT[^[:space:]\"']*'[^'[:blank:];&|]*)"
+collapsed=$(printf '%s' "$collapsed" | sed -E -e ':a' \
+  -e "s/$DQ[[:blank:]]([^\"]*\")/\\1$SP\\4/" -e "s/$DQ[;&|]([^\"]*\")/\\1\$\\4/" \
+  -e "s/$SQ[[:blank:]]([^']*')/\\1$SP\\4/" -e "s/$SQ[;&|]([^']*')/\\1\$\\4/" \
+  -e "s/($REPO_OPT[^[:space:]\"']*)\\\\[[:blank:]]/\\1$SP/" -e 'ta')
 cmd="$cmd
 $collapsed"
 
@@ -160,7 +169,7 @@ cwd=$(echo "$input" | jq -r '.cwd')
 # Owner decision 2026-11-27: agents push feature branches freely; only a push that lands on
 # main/master (where a push can deploy) needs the audit marker or the owner's confirmation.
 # Every push segment of the command (split on ; & | and newlines) is checked. Protected: an
-# explicit main/master destination, --all/--mirror, or no destination (or HEAD) while the push
+# explicit main/master destination, --all/--mirror, or no destination (or HEAD, @) while the push
 # target of the repo's current branch (@{push}, else its name) is main/master. Fail closed: a
 # destination built from $, a backtick or a glob, or a push with no destination whose repo the
 # static parse cannot pin (cd/pushd, --git-dir, --work-tree, GIT_DIR=), counts as protected. So does HEAD when the
@@ -180,7 +189,7 @@ while IFS= read -r seg; do
       pre) case "$t" in git|*/git|\\git) state=git ;; esac ;;
       git)
         if [ "$skip_next" = c ]; then
-          t="${t/#\~/$HOME}"; case "$t" in /*) repo="$t" ;; *) repo="$cwd/$t" ;; esac; skip_next=0
+          t="${t/#\~/$HOME}"; t="${t//$SP/ }"; case "$t" in /*) repo="$t" ;; *) repo="$cwd/$t" ;; esac; skip_next=0
         elif [ "$t" = -C ]; then skip_next=c
         elif [ "$t" = push ]; then state=args
         fi ;;
@@ -206,7 +215,7 @@ while IFS= read -r seg; do
   for r in ${refspecs[@]+"${refspecs[@]}"}; do
     case "$r" in *'$'*|*'`'*|*'*'*) protected=1; continue ;; esac
     dst="${r##*:}"; dst="${dst#+}"; dst="${dst#refs/heads/}"
-    if [ "$dst" = HEAD ]; then dst="$current"; [ "$unresolved" = 1 ] && protected=1; fi
+    if [ "$dst" = HEAD ] || [ "$dst" = @ ]; then dst="$current"; [ "$unresolved" = 1 ] && protected=1; fi
     case "$dst" in main|master) protected=1 ;; esac
   done
 done <<< "$(printf '%s\n' "$cmd" | tr ';&|' '\n\n\n')"
