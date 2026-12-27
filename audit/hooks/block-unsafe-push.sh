@@ -48,17 +48,19 @@ REPO_OPT='(-C[[:space:]]+|--(git-dir|work-tree)[=[:space:]]|GIT_DIR=|GIT_WORK_TR
 collapsed=$(printf '%s' "$cmd" | sed -E \
   -e "s/$REPO_OPT(\"?[^[:space:]\"]*)($SUBST)/\\1\\3\$_/g" \
   -e "s/$REPO_OPT"'"[^"]*\$[^"]*"/\1$_/g')
-# A literal path with spaces (quoted or backslash-escaped) becomes one word too: a blank turns into \001, turned back
-# when the repo is read below; a quoted ; & or | turns into `$`, because the segment split cannot tell it apart.
-SP=$(printf '\001')
-DQ="($REPO_OPT[^[:space:]\"']*\"[^\"[:blank:];&|]*)"
-SQ="($REPO_OPT[^[:space:]\"']*'[^'[:blank:];&|]*)"
-collapsed=$(printf '%s' "$collapsed" | sed -E -e ':a' \
-  -e "s/$DQ[[:blank:]]([^\"]*\")/\\1$SP\\4/" -e "s/$DQ[;&|]([^\"]*\")/\\1\$\\4/" \
-  -e "s/$SQ[[:blank:]]([^']*')/\\1$SP\\4/" -e "s/$SQ[;&|]([^']*')/\\1\$\\4/" \
-  -e "s/($REPO_OPT[^[:space:]\"']*)\\\\[[:blank:]]/\\1$SP/" -e 'ta')
+# A literal path with spaces (quoted or backslash-escaped) becomes one word in a third form: characters that would end
+# the word or be stripped below turn into \001-\006 and are turned back when the repo is read.
+literal=""
+case "$cmd" in *push*) literal=$(printf '%s' "$cmd" | perl -pe '
+  s{('"$REPO_OPT"')((?:"(?:\\.|[^"\\])*"|\x27[^\x27]*\x27|\\.|[^\s"\x27;&|\\])+)}{
+    my ($opt, $path) = ($1, $4);
+    $path =~ s/"((?:\\.|[^"\\])*)"|\x27([^\x27]*)\x27|\\(.)/defined $1 ? $1 =~ s{\\(["\\\$`])}{$1}gr : defined $2 ? $2 : $3/ge;
+    $path =~ tr/ \x27"&;|/\001-\006/;
+    "$opt$path"
+  }ge' 2>/dev/null) || literal="" ;; esac
 cmd="$cmd
-$collapsed"
+$collapsed
+$literal"
 
 # Anchor on `git` in COMMAND POSITION rather than matching it as a bare word
 # anywhere: a plain \b<git>\b also fires inside quoted text and arguments
@@ -189,7 +191,7 @@ while IFS= read -r seg; do
       pre) case "$t" in git|*/git|\\git) state=git ;; esac ;;
       git)
         if [ "$skip_next" = c ]; then
-          t="${t/#\~/$HOME}"; t="${t//$SP/ }"; case "$t" in /*) repo="$t" ;; *) repo="$cwd/$t" ;; esac; skip_next=0
+          t="${t/#\~/$HOME}"; t=$(printf '%s' "$t" | tr '\001-\006' " '\"&;|"); case "$t" in /*) repo="$t" ;; *) repo="$cwd/$t" ;; esac; skip_next=0
         elif [ "$t" = -C ]; then skip_next=c
         elif [ "$t" = push ]; then state=args
         fi ;;

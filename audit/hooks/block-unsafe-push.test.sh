@@ -91,8 +91,14 @@ for q in '"%s"' "'%s'" '%s'; do
   check allow "git -C $f push"
 done
 check ask 'git -C "/a & b/x" push origin main'
-check ask 'git -C "/a & b/x" push origin HEAD'
 check ask 'git -C /a/"b c d"/x push origin main'
+check ask 'git -C "/x/a b"/c\ d push origin main'
+check ask "git -C /x/A\\ \\&\\ Rafael\\'s push origin main"
+git init -q -b main "$TMP/A & B's (old)"
+check ask "git -C \"$TMP/A & B's (old)\" push origin HEAD"
+check ask "git -C $TMP/A\\ \\&\\ B\\'s\\ \\(old\\) push"
+check ask "git commit -m 'support git -C path' && git -C \"\$(git rev-parse --show-toplevel)\" push origin main && echo 'done'"
+check ask 'git commit -m "support git -C path" && git -C "$(git rev-parse --show-toplevel)" push origin main && echo "done"'
 check allow 'git push origin @'
 check ask 'git push origin @:main'
 check ask 'git -C "$W" push origin @'
