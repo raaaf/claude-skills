@@ -73,7 +73,38 @@ check allow 'cd -- "$W" && git push origin feature/y'
 check allow "git -C $CWD push origin HEAD"
 check allow "git -C $CWD push -u origin feature/y"
 check allow 'cd /elsewhere && git push origin feature/y'
+# A literal repo path with a space: the push is seen, and HEAD is judged by that repo's own branch.
+git init -q -b main "$TMP/on main"
+git init -q -b feature/x "$TMP/on feature"
+for q in '"%s"' "'%s'" '%s'; do
+  main_path="$TMP/on main" feature_path="$TMP/on feature"
+  [ "$q" = '%s' ] && main_path="$TMP/on\\ main" feature_path="$TMP/on\\ feature"
+  m=$(printf "$q" "$main_path") f=$(printf "$q" "$feature_path")
+  for opt in '-C ' '--git-dir=' '--git-dir ' '--work-tree='; do
+    check ask "git $opt$m push origin main"
+    check allow "git $opt$m push origin feature/y"
+  done
+  check ask "GIT_DIR=$m git push origin main"
+  check ask "git -C $m push origin HEAD"
+  check ask "git -C $m push"
+  check allow "git -C $f push origin HEAD"
+  check allow "git -C $f push"
+done
+check ask 'git -C "/a & b/x" push origin main'
+check ask 'git -C /a/"b c d"/x push origin main'
+check ask 'git -C "/x/a b"/c\ d push origin main'
+check ask "git -C /x/A\\ \\&\\ Rafael\\'s push origin main"
+git init -q -b main "$TMP/A & B's (old)"
+check ask "git -C \"$TMP/A & B's (old)\" push origin HEAD"
+check ask "git -C $TMP/A\\ \\&\\ B\\'s\\ \\(old\\) push"
+check ask "git commit -m 'support git -C path' && git -C \"\$(git rev-parse --show-toplevel)\" push origin main && echo 'done'"
+check ask 'git commit -m "support git -C path" && git -C "$(git rev-parse --show-toplevel)" push origin main && echo "done"'
+check allow 'git push origin @'
+check ask 'git push origin @:main'
+check ask 'git -C "$W" push origin @'
 git -C "$CWD" switch -q main
+check ask 'git push origin @'
+check ask 'git push origin +@'
 touch "$MARKER"
 check allow 'git push origin main'
 
