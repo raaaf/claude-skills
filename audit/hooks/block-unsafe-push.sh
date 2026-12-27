@@ -41,11 +41,15 @@ cmd=$(printf '%s' "$cmd" | sed -E 's/(\$\(|`)[[:space:]]*which[[:space:]]+git[[:
 
 # A repo path built from a substitution, or a quoted one with a variable, can contain spaces
 # (`-C "$(git rev-parse --show-toplevel)"`), which the space-separated grammar below cannot step over: the push went
-# unseen. Collapse it to one word that keeps the `$`, the mark of a path this parse cannot resolve.
-SUBST='\$\(([^()]|\([^()]*\))*\)|`[^`]*`'
-cmd=$(printf '%s' "$cmd" | sed -E \
-  -e "s/(-C[[:space:]]+|--(git-dir|work-tree)[=[:space:]])(\"?[^[:space:]\"]*)($SUBST)/\\1\\3\$_/g" \
-  -e 's/(-C[[:space:]]+|--(git-dir|work-tree)[=[:space:]])"[^"]*\$[^"]*"/\1$_/g')
+# unseen. Collapse it to one word that keeps the `$`, the mark of a path this parse cannot resolve. The collapsed form
+# is checked in addition to the original: a wrongly paired quote or backtick can then never hide a push.
+SUBST='\$\(([^()]|\(([^()]|\([^()]*\))*\))*\)|`[^`]*`'
+REPO_OPT='(-C[[:space:]]+|--(git-dir|work-tree)[=[:space:]]|GIT_DIR=|GIT_WORK_TREE=)'
+collapsed=$(printf '%s' "$cmd" | sed -E \
+  -e "s/$REPO_OPT(\"?[^[:space:]\"]*)($SUBST)/\\1\\3\$_/g" \
+  -e "s/$REPO_OPT"'"[^"]*\$[^"]*"/\1$_/g')
+cmd="$cmd
+$collapsed"
 
 # Anchor on `git` in COMMAND POSITION rather than matching it as a bare word
 # anywhere: a plain \b<git>\b also fires inside quoted text and arguments
@@ -163,7 +167,7 @@ cwd=$(echo "$input" | jq -r '.cwd')
 # repo path holds a $ or a backtick: the branch it names is unknown.
 protected=0
 unresolved_repo=0
-printf '%s' "$cmd" | grep -qE '((^|[^[:alnum:]_-])(cd|pushd)[[:space:]]+|--(git-dir|work-tree)[=[:space:]]|GIT_DIR=|GIT_WORK_TREE=)[^[:space:];&|]*[$`]' && unresolved_repo=1
+printf '%s' "$cmd" | grep -qE '(^|[^[:alnum:]_-])(cd|pushd)[[:space:]][^;&|]*[$`]|(--(git-dir|work-tree)[=[:space:]]|GIT_DIR=|GIT_WORK_TREE=)[^[:space:];&|]*[$`]' && unresolved_repo=1
 uncertain_repo=0
 printf '%s' "$cmd" | grep -qE '(^|[^[:alnum:]_-])(cd|pushd)[[:space:]]|--git-dir|--work-tree|GIT_DIR=|GIT_WORK_TREE=' && uncertain_repo=1
 while IFS= read -r seg; do

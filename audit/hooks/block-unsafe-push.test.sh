@@ -60,6 +60,16 @@ check ask 'git --git-dir="$(git rev-parse --git-dir)" push origin HEAD'
 check ask 'GIT_DIR=$D git push origin HEAD'
 check ask 'git push origin "$(git branch --show-current)"'
 check ask 'git push origin `git branch --show-current`'
+# Collapsing a path must not swallow a push that stands between two unrelated quotes or backticks.
+check ask 'git -C `pwd` status && git push origin main && echo `date`'
+check ask 'grep -- "-C " $F && git push origin main && echo "ok"'
+check ask 'cd -- "$W" && git push origin HEAD'
+check ask 'cd -P "$W" && git push origin HEAD'
+check ask 'cd "$HOME/Local Sites/$S" && git push origin HEAD'
+check ask 'GIT_DIR="$(git rev-parse --git-dir)" git push origin main'
+check ask 'git -C "$(dirname "$(dirname "$(pwd)")")" push origin main'
+check allow 'GIT_DIR="$(git rev-parse --git-dir)" git push origin feature/y'
+check allow 'cd -- "$W" && git push origin feature/y'
 check allow "git -C $CWD push origin HEAD"
 check allow "git -C $CWD push -u origin feature/y"
 check allow 'cd /elsewhere && git push origin feature/y'
