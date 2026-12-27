@@ -1135,12 +1135,51 @@ tr_is_heavy_direct() {
   [ "$files" -lt 1 ] || [ "$files" -gt "${TESTRUN_FREE_FILES:-3}" ]
 }
 
+# tr_playwright_config_workers <word...>: the worker count the project's Playwright config sets, or nothing. Read as
+# text, never executed: only a plain number at the top level of a config object counts (the lowest one), not an
+# expression, a comment or a per-project value. The config is the --config/-c value (file or folder), else
+# playwright.config.* in the folder the run starts in (a `cd <folder>` in front of the run is followed).
+tr_playwright_config_workers() {
+  perl -e '
+    my @w;   # words; undef = a shell separator inside a command string
+    for (@ARGV) {
+      if (!/playwright test/) { push @w, $_; next }
+      while (/\G[^\S\n]*(?:([\n;&|()]+)|((?:"[^"]*"|\x27[^\x27]*\x27|\\.|[^\s"\x27;&|()\\])+))/g) {
+        if (defined $1) { push @w, undef; next }
+        my $x = $2; $x =~ s/"([^"]*)"|\x27([^\x27]*)\x27|\\(.)/defined $1 ? $1 : defined $2 ? $2 : $3/ge; push @w, $x;
+      }
+    }
+    my ($dir, $cfg, $run) = (".", "", 0);
+    for my $i (0 .. $#w) {
+      my ($x, $next) = ($w[$i], $w[$i + 1] // "");
+      if (!defined $x) { last if $run; next }
+      if (!$run) {
+        if ($x eq "cd") { $next =~ s{^~(?=/|$)}{$ENV{HOME}}; $dir = $next =~ m{^/} ? $next : "$dir/$next" }
+        $run = 1 if $x =~ m{(^|/)playwright$} && $next eq "test";
+      } elsif ($x eq "--config" || $x eq "-c") { $cfg = $next } elsif ($x =~ /^--config=(.*)/) { $cfg = $1 }
+    }
+    $cfg = "$dir/$cfg" unless $cfg =~ m{^/};
+    if (-d $cfg) { for (qw(ts js mts mjs cts cjs)) { if (-f "$cfg/playwright.config.$_") { $cfg .= "/playwright.config.$_"; last } } }
+    -f $cfg && open(my $f, "<", $cfg) or exit;
+    local $/; $_ = <$f>;
+    # Strings and regex literals go first, so a glob, a URL or a brace in one is not taken for code.
+    s{("(?:\\.|[^"\\])*"|\x27(?:\\.|[^\x27\\])*\x27|`(?:\\.|[^`\\])*`|(?<=[:,=(\[])\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/)|/\*.*?\*/|//[^\n]*}{defined $1 ? "S" : ""}gse;
+    my ($d, $n) = (0);
+    while (/([{\[])|([}\]])|\bworkers\s*:\s*(\d+)\s*(?=[,}])/g) {
+      if ($1) { $d++ } elsif ($2) { $d-- } elsif ($d == 1) { $n = $3 if !defined $n || $3 < $n }
+    }
+    print $n if defined $n' -- "$@" 2>/dev/null
+}
+
 # tr_with_workers cmd...: run the command with the worker counts of the admitted budget (TESTRUN_WORKERS,
 # TESTRUN_BROWSER_WORKERS): `--parallel` gets `--processes=N`, `playwright test` gets `--workers=N`, unless the
-# caller set them. Also works on a command string handed to `bash -c`.
+# caller set them. A lower worker count in the project's Playwright config wins over the budget. Also works on a
+# command string handed to `bash -c`.
 tr_with_workers() {
   local n=${TESTRUN_WORKERS:-4} b=${TESTRUN_BROWSER_WORKERS:-4} a prev="" proc=0 wk=0 out=()
   for a in "$@"; do case "$a" in *--processes*) proc=1 ;; *--workers*) wk=1 ;; esac; done
+  if [ "$wk" = 0 ]; then case " $* " in *"playwright test"*)
+    a=$(tr_playwright_config_workers "$@"); [ "${a:-0}" -ge 1 ] && [ "$a" -lt "$b" ] && b=$a ;; esac; fi
   for a in "$@"; do
     case "$a" in
       --parallel) out+=("$a"); [ "$proc" = 0 ] && out+=("--processes=$n") ;;
