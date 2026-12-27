@@ -1135,12 +1135,41 @@ tr_is_heavy_direct() {
   [ "$files" -lt 1 ] || [ "$files" -gt "${TESTRUN_FREE_FILES:-3}" ]
 }
 
+# tr_playwright_config_workers <word...>: the worker count the project's Playwright config sets, or nothing. Read as
+# text, never executed: only a plain number at the top level of the config object counts, not an expression, a comment
+# or a per-project value. The config is the --config/-c value (file or folder), else playwright.config.* in the
+# folder the run starts in (a `cd <folder>` in front of the run is followed).
+tr_playwright_config_workers() {
+  local w prev="" dir=. cfg="" seen=0 ext
+  while IFS= read -r w; do
+    w=${w//[\"\']/}
+    case "$prev" in cd) [ "$seen" = 0 ] && dir=${w/#\~/$HOME} ;; --config) cfg=$w ;; -c) [ "$seen" = 1 ] && cfg=$w ;; esac
+    case "$w" in playwright|*/playwright) seen=1 ;; --config=*) cfg=${w#--config=} ;; esac
+    prev=$w
+  done <<<"$(printf '%s\n' "$*" | tr ' ' '\n')"
+  case "$cfg" in /*) ;; *) cfg="$dir/$cfg" ;; esac
+  if [ -d "$cfg" ]; then
+    for ext in ts js mts mjs cts cjs; do [ -f "$cfg/playwright.config.$ext" ] && { cfg="$cfg/playwright.config.$ext"; break; }; done
+  fi
+  [ -f "$cfg" ] || return 0
+  # Strings go first, so a glob ('**/*.ts') or a URL is not taken for a comment; then the brace depth decides.
+  perl -0777 -ne '
+    s{("(?:\\.|[^"\\])*"|\x27(?:\\.|[^\x27\\])*\x27|`(?:\\.|[^`\\])*`)|/\*.*?\*/|//[^\n]*}{defined $1 ? "S" : ""}gse;
+    my $d = 0;
+    while (/([{\[])|([}\]])|\bworkers\s*:\s*(\d+)\s*(?=[,}])/g) {
+      if ($1) { $d++ } elsif ($2) { $d-- } elsif ($d == 1) { print $3; last }
+    }' "$cfg" 2>/dev/null
+}
+
 # tr_with_workers cmd...: run the command with the worker counts of the admitted budget (TESTRUN_WORKERS,
 # TESTRUN_BROWSER_WORKERS): `--parallel` gets `--processes=N`, `playwright test` gets `--workers=N`, unless the
-# caller set them. Also works on a command string handed to `bash -c`.
+# caller set them. A lower worker count in the project's Playwright config wins over the budget. Also works on a
+# command string handed to `bash -c`.
 tr_with_workers() {
   local n=${TESTRUN_WORKERS:-4} b=${TESTRUN_BROWSER_WORKERS:-4} a prev="" proc=0 wk=0 out=()
   for a in "$@"; do case "$a" in *--processes*) proc=1 ;; *--workers*) wk=1 ;; esac; done
+  if [ "$wk" = 0 ]; then case " $* " in *"playwright test"*)
+    a=$(tr_playwright_config_workers "$@"); [ "${a:-0}" -ge 1 ] && [ "$a" -lt "$b" ] && b=$a ;; esac; fi
   for a in "$@"; do
     case "$a" in
       --parallel) out+=("$a"); [ "$proc" = 0 ] && out+=("--processes=$n") ;;

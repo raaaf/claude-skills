@@ -172,6 +172,25 @@ wait "$W1" 2>/dev/null
 check "--parallel gets the admitted worker count" "vendor/bin/pest --parallel --processes=5" "$(bash "$HERE/test-lock.sh" --cmd "echo vendor/bin/pest --parallel" 2>/dev/null)"
 check "--parallel keeps the caller's --processes" "vendor/bin/pest --parallel --processes=2" "$(bash "$HERE/test-lock.sh" --cmd "echo vendor/bin/pest --parallel --processes=2" 2>/dev/null)"
 check "playwright test gets --workers" "npx playwright test --workers=5" "$(bash "$HERE/test-lock.sh" --cmd "echo npx playwright test" 2>/dev/null)"
+# The project's own worker count wins over the budget, up to the budget (5 here).
+pw_config() { printf '%s\n' "$2" > "$TMP/$1"; }   # <file> <content>
+pw() { bash "$HERE/test-lock.sh" echo npx playwright test "$@" 2>/dev/null; }
+pw_config playwright.config.ts "export default defineConfig({ testMatch: '**/*.spec.ts', // workers: 4,
+  use: { baseURL: 'http://x' }, workers: 1, testIgnore: '**/*.skip.ts' });"
+check "argv form: the config's lower worker count wins" "npx playwright test --workers=1" "$(pw)"
+check "string form: the config's lower worker count wins" "npx playwright test --workers=1" "$(bash "$HERE/test-lock.sh" --cmd "echo npx playwright test" 2>/dev/null)"
+check "an explicit --workers beats the config" "npx playwright test --workers=3" "$(pw --workers=3)"
+pw_config playwright.config.ts "export default defineConfig({ workers: 12 });"
+check "a config above the budget is capped" "npx playwright test --workers=5" "$(pw)"
+pw_config playwright.config.ts "export default defineConfig({ workers: process.env.CI ? 1 : undefined });"
+check "a config without a fixed count keeps the budget" "npx playwright test --workers=5" "$(pw)"
+pw_config playwright.config.ts "export default defineConfig({ /* workers: 1, */ projects: [{ name: 'a', workers: 2 }] });"
+check "a commented or per-project count keeps the budget" "npx playwright test --workers=5" "$(pw)"
+mkdir -p "$TMP/app"; pw_config app/playwright.config.mjs "export default { workers: 2 };"; pw_config other.config.ts "export default { workers: 3 };"
+check "--config names the config" "npx playwright test --workers=3 --config=other.config.ts" "$(pw --config=other.config.ts)"
+check "-c takes a folder" "npx playwright test --workers=2 -c app" "$(pw -c app)"
+check "a cd in the command string is followed" "npx playwright test --workers=2" "$(bash "$HERE/test-lock.sh" --cmd "cd app && echo npx playwright test" 2>/dev/null)"
+rm -rf "$TMP/app" "$TMP"/*.config.ts
 check "argv form: --parallel gets the worker count" "vendor/bin/pest --parallel --processes=5" "$(bash "$HERE/test-lock.sh" echo vendor/bin/pest --parallel 2>/dev/null)"
 check "TESTRUN_DISABLE=1 leaves the command alone" "vendor/bin/pest --parallel" "$(TESTRUN_DISABLE=1 bash "$HERE/test-lock.sh" --cmd "echo vendor/bin/pest --parallel" 2>/dev/null)"
 check "a heavy run keeps stdout clean of stderr" "out" "$(bash "$HERE/test-lock.sh" --cmd "echo out; echo err >&2 # vendor/bin/pest --parallel" 2>/dev/null)"
