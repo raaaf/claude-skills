@@ -1136,29 +1136,39 @@ tr_is_heavy_direct() {
 }
 
 # tr_playwright_config_workers <word...>: the worker count the project's Playwright config sets, or nothing. Read as
-# text, never executed: only a plain number at the top level of the config object counts, not an expression, a comment
-# or a per-project value. The config is the --config/-c value (file or folder), else playwright.config.* in the
-# folder the run starts in (a `cd <folder>` in front of the run is followed).
+# text, never executed: only a plain number at the top level of a config object counts (the lowest one), not an
+# expression, a comment or a per-project value. The config is the --config/-c value (file or folder), else
+# playwright.config.* in the folder the run starts in (a `cd <folder>` in front of the run is followed).
 tr_playwright_config_workers() {
-  local w prev="" dir=. cfg="" seen=0 ext
-  while IFS= read -r w; do
-    w=${w//[\"\']/}
-    case "$prev" in cd) [ "$seen" = 0 ] && dir=${w/#\~/$HOME} ;; --config) cfg=$w ;; -c) [ "$seen" = 1 ] && cfg=$w ;; esac
-    case "$w" in playwright|*/playwright) seen=1 ;; --config=*) cfg=${w#--config=} ;; esac
-    prev=$w
-  done <<<"$(printf '%s\n' "$*" | tr ' ' '\n')"
-  case "$cfg" in /*) ;; *) cfg="$dir/$cfg" ;; esac
-  if [ -d "$cfg" ]; then
-    for ext in ts js mts mjs cts cjs; do [ -f "$cfg/playwright.config.$ext" ] && { cfg="$cfg/playwright.config.$ext"; break; }; done
-  fi
-  [ -f "$cfg" ] || return 0
-  # Strings go first, so a glob ('**/*.ts') or a URL is not taken for a comment; then the brace depth decides.
-  perl -0777 -ne '
-    s{("(?:\\.|[^"\\])*"|\x27(?:\\.|[^\x27\\])*\x27|`(?:\\.|[^`\\])*`)|/\*.*?\*/|//[^\n]*}{defined $1 ? "S" : ""}gse;
-    my $d = 0;
+  perl -e '
+    my @w;   # words; undef = a shell separator inside a command string
+    for (@ARGV) {
+      if (!/playwright test/) { push @w, $_; next }
+      while (/\G[^\S\n]*(?:([\n;&|()]+)|((?:"[^"]*"|\x27[^\x27]*\x27|\\.|[^\s"\x27;&|()\\])+))/g) {
+        if (defined $1) { push @w, undef; next }
+        my $x = $2; $x =~ s/"([^"]*)"|\x27([^\x27]*)\x27|\\(.)/defined $1 ? $1 : defined $2 ? $2 : $3/ge; push @w, $x;
+      }
+    }
+    my ($dir, $cfg, $run) = (".", "", 0);
+    for my $i (0 .. $#w) {
+      my ($x, $next) = ($w[$i], $w[$i + 1] // "");
+      if (!defined $x) { last if $run; next }
+      if (!$run) {
+        if ($x eq "cd") { $next =~ s{^~(?=/|$)}{$ENV{HOME}}; $dir = $next =~ m{^/} ? $next : "$dir/$next" }
+        $run = 1 if $x =~ m{(^|/)playwright$} && $next eq "test";
+      } elsif ($x eq "--config" || $x eq "-c") { $cfg = $next } elsif ($x =~ /^--config=(.*)/) { $cfg = $1 }
+    }
+    $cfg = "$dir/$cfg" unless $cfg =~ m{^/};
+    if (-d $cfg) { for (qw(ts js mts mjs cts cjs)) { if (-f "$cfg/playwright.config.$_") { $cfg .= "/playwright.config.$_"; last } } }
+    -f $cfg && open(my $f, "<", $cfg) or exit;
+    local $/; $_ = <$f>;
+    # Strings and regex literals go first, so a glob, a URL or a brace in one is not taken for code.
+    s{("(?:\\.|[^"\\])*"|\x27(?:\\.|[^\x27\\])*\x27|`(?:\\.|[^`\\])*`|(?<=[:,=(\[])\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/)|/\*.*?\*/|//[^\n]*}{defined $1 ? "S" : ""}gse;
+    my ($d, $n) = (0);
     while (/([{\[])|([}\]])|\bworkers\s*:\s*(\d+)\s*(?=[,}])/g) {
-      if ($1) { $d++ } elsif ($2) { $d-- } elsif ($d == 1) { print $3; last }
-    }' "$cfg" 2>/dev/null
+      if ($1) { $d++ } elsif ($2) { $d-- } elsif ($d == 1) { $n = $3 if !defined $n || $3 < $n }
+    }
+    print $n if defined $n' -- "$@" 2>/dev/null
 }
 
 # tr_with_workers cmd...: run the command with the worker counts of the admitted budget (TESTRUN_WORKERS,

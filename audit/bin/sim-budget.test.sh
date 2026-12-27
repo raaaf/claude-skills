@@ -190,7 +190,13 @@ mkdir -p "$TMP/app"; pw_config app/playwright.config.mjs "export default { worke
 check "--config names the config" "npx playwright test --workers=3 --config=other.config.ts" "$(pw --config=other.config.ts)"
 check "-c takes a folder" "npx playwright test --workers=2 -c app" "$(pw -c app)"
 check "a cd in the command string is followed" "npx playwright test --workers=2" "$(bash "$HERE/test-lock.sh" --cmd "cd app && echo npx playwright test" 2>/dev/null)"
-rm -rf "$TMP/app" "$TMP"/*.config.ts
+pw_cmd() { bash "$HERE/test-lock.sh" --cmd "$1" 2>/dev/null; }
+check "a -c of another command is not the config" "npx playwright test --workers=3 --config=other.config.ts" "$(pw_cmd "echo npx playwright test --config=other.config.ts | head -c 500")"
+check "a cd in a subshell, before a semicolon and after an install is followed" "npx playwright test --workers=2" "$(pw_cmd "(cd . && : npx playwright install; cd app; echo npx playwright test)")"
+mkdir -p "$TMP/a b"; pw_config "a b/playwright.config.ts" "const ci = { workers: 8 }; export default { testMatch: /.*[\\/{]x\\//, workers: 2 };"
+check "a folder with a space, string form" "npx playwright test --workers=2" "$(pw_cmd 'cd "a b" && echo npx playwright test')"
+check "a folder with a space, argv form" "npx playwright test --workers=2 -c a b" "$(pw -c "a b")"
+rm -rf "$TMP/app" "$TMP/a b" "$TMP"/*.config.ts
 check "argv form: --parallel gets the worker count" "vendor/bin/pest --parallel --processes=5" "$(bash "$HERE/test-lock.sh" echo vendor/bin/pest --parallel 2>/dev/null)"
 check "TESTRUN_DISABLE=1 leaves the command alone" "vendor/bin/pest --parallel" "$(TESTRUN_DISABLE=1 bash "$HERE/test-lock.sh" --cmd "echo vendor/bin/pest --parallel" 2>/dev/null)"
 check "a heavy run keeps stdout clean of stderr" "out" "$(bash "$HERE/test-lock.sh" --cmd "echo out; echo err >&2 # vendor/bin/pest --parallel" 2>/dev/null)"
