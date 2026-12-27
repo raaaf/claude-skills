@@ -39,6 +39,14 @@ cmd=$(echo "$input" | jq -r '.tool_input.command')
 # covered here.
 cmd=$(printf '%s' "$cmd" | sed -E 's/(\$\(|`)[[:space:]]*which[[:space:]]+git[[:space:]]*(\)|`)/git/g')
 
+# A repo path built from a substitution, or a quoted one with a variable, can contain spaces
+# (`-C "$(git rev-parse --show-toplevel)"`), which the space-separated grammar below cannot step over: the push went
+# unseen. Collapse it to one word that keeps the `$`, the mark of a path this parse cannot resolve.
+SUBST='\$\(([^()]|\([^()]*\))*\)|`[^`]*`'
+cmd=$(printf '%s' "$cmd" | sed -E \
+  -e "s/(-C[[:space:]]+|--(git-dir|work-tree)[=[:space:]])(\"?[^[:space:]\"]*)($SUBST)/\\1\\3\$_/g" \
+  -e 's/(-C[[:space:]]+|--(git-dir|work-tree)[=[:space:]])"[^"]*\$[^"]*"/\1$_/g')
+
 # Anchor on `git` in COMMAND POSITION rather than matching it as a bare word
 # anywhere: a plain \b<git>\b also fires inside quoted text and arguments
 # (`grep -rn "git push" docs/`, `echo "remember to git push later"`), which
@@ -151,8 +159,11 @@ cwd=$(echo "$input" | jq -r '.cwd')
 # explicit main/master destination, --all/--mirror, or no destination (or HEAD) while the push
 # target of the repo's current branch (@{push}, else its name) is main/master. Fail closed: a
 # destination built from $, a backtick or a glob, or a push with no destination whose repo the
-# static parse cannot pin (cd/pushd, --git-dir, --work-tree, GIT_DIR=), counts as protected.
+# static parse cannot pin (cd/pushd, --git-dir, --work-tree, GIT_DIR=), counts as protected. So does HEAD when the
+# repo path holds a $ or a backtick: the branch it names is unknown.
 protected=0
+unresolved_repo=0
+printf '%s' "$cmd" | grep -qE '((^|[^[:alnum:]_-])(cd|pushd)[[:space:]]+|--(git-dir|work-tree)[=[:space:]]|GIT_DIR=|GIT_WORK_TREE=)[^[:space:];&|]*[$`]' && unresolved_repo=1
 uncertain_repo=0
 printf '%s' "$cmd" | grep -qE '(^|[^[:alnum:]_-])(cd|pushd)[[:space:]]|--git-dir|--work-tree|GIT_DIR=|GIT_WORK_TREE=' && uncertain_repo=1
 while IFS= read -r seg; do
@@ -179,9 +190,11 @@ while IFS= read -r seg; do
         esac ;;
     esac
   done
+  unresolved=$unresolved_repo
+  case "$repo" in *'$'*|*'`'*) unresolved=1 ;; esac
   current=$(git -C "$repo" branch --show-current 2>/dev/null || true)
   if [ "${#refspecs[@]}" = 0 ]; then
-    [ "$uncertain_repo" = 1 ] && protected=1
+    [ "$uncertain_repo$unresolved" = 00 ] || protected=1
     target=$(git -C "$repo" rev-parse --abbrev-ref --symbolic-full-name '@{push}' 2>/dev/null || true)
     target="${target#*/}"; target="${target:-$current}"
     case "$target" in main|master) protected=1 ;; esac
@@ -189,7 +202,7 @@ while IFS= read -r seg; do
   for r in ${refspecs[@]+"${refspecs[@]}"}; do
     case "$r" in *'$'*|*'`'*|*'*'*) protected=1; continue ;; esac
     dst="${r##*:}"; dst="${dst#+}"; dst="${dst#refs/heads/}"
-    [ "$dst" = HEAD ] && dst="$current"
+    if [ "$dst" = HEAD ]; then dst="$current"; [ "$unresolved" = 1 ] && protected=1; fi
     case "$dst" in main|master) protected=1 ;; esac
   done
 done <<< "$(printf '%s\n' "$cmd" | tr ';&|' '\n\n\n')"

@@ -48,6 +48,21 @@ check ask 'cd /elsewhere && git push'
 check ask 'git --git-dir=/elsewhere/.git push'
 check allow 'git push -o ci.skip origin feature/y'
 check ask 'git push -o ci.skip origin main'
+# A repo path the static parse cannot resolve: a push of HEAD or without a destination may land on main.
+for path in '"$W"' '$W' '"${W}"' '"$W/sub"' '"$HOME/Local Sites/x"' '$(pwd)' '"$(git rev-parse --show-toplevel)"' '"$(dirname "$(pwd)")"' '/a/$(git rev-parse HEAD)' '`pwd`' '"`git rev-parse --show-toplevel`"'; do
+  check ask "git -C $path push origin HEAD"
+  check ask "git -C $path push"
+  check ask "git -C $path push origin main"
+  check allow "git -C $path push origin feature/y"
+  check ask "cd $path && git push origin HEAD"
+done
+check ask 'git --git-dir="$(git rev-parse --git-dir)" push origin HEAD'
+check ask 'GIT_DIR=$D git push origin HEAD'
+check ask 'git push origin "$(git branch --show-current)"'
+check ask 'git push origin `git branch --show-current`'
+check allow "git -C $CWD push origin HEAD"
+check allow "git -C $CWD push -u origin feature/y"
+check allow 'cd /elsewhere && git push origin feature/y'
 git -C "$CWD" switch -q main
 touch "$MARKER"
 check allow 'git push origin main'
