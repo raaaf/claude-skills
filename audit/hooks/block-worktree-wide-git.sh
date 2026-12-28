@@ -225,9 +225,12 @@ while IFS= read -r seg; do
   # force-moves an EXISTING branch and is destructive, unlike `-b` which
   # only creates a new one, so it must never be treated as the same safe
   # form -- a case-insensitive match would let `-B` through as if it were
-  # `-b`. Evaluated per segment, see "Per-occurrence evaluation" above.
+  # `-b`. A force flag anywhere in the segment voids the exemption: a forced
+  # checkout discards uncommitted changes, with or without `-b`.
+  # Evaluated per segment, see "Per-occurrence evaluation" above.
   if echo "$seg" | grep -qiE "${PREFIX}checkout\b"; then
-    if ! echo "$seg" | grep -qE "${PREFIX}checkout\s+((-[A-Za-z]|--[a-z-]+)\s+)*-b(\s|=|\$)"; then
+    if ! echo "$seg" | grep -qE "${PREFIX}checkout\s+((-[A-Za-z]|--[a-z-]+)\s+)*-b(\s|=|\$)" \
+      || grep -qE "${PREFIX}checkout\s+(\S+\s+)*(-[A-Za-z]*f[A-Za-z]*|--force)(\s|\$)" <<<"$seg"; then
       BLOCKED=1
     fi
   fi
