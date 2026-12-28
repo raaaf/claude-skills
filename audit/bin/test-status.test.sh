@@ -15,7 +15,7 @@ FAIL=0; PIDS=""
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected [$2] got [$3]"; FAIL=$((FAIL + 1)); fi; }
 mkdir -p "$TESTRUN_STATE_DIR/runs" "$TMP/scope" "$TMP/other"
 NOW=$(date +%s)
-ls_start() { ps -o lstart= -p "$1" | sed 's/^ *//;s/ *$//'; }
+ls_start() { LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" | sed 's/^ *//;s/ *$//'; }
 
 export TESTRUN_SIMCTL="$HERE/fixtures/fake-simctl" FAKE_SIMCTL_DIR="$TMP/sim"; mkdir -p "$FAKE_SIMCTL_DIR"; : > "$FAKE_SIMCTL_DIR/devices"
 export TESTRUN_SWAPUSAGE="total = 1000.00M  used = 900.00M  free = 100.00M  (encrypted)"

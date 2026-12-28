@@ -33,7 +33,7 @@ sleeper() { sleep 300 & SLEEPERS="$SLEEPERS $!"; LAST=$!; }
 ticket() {
   sleeper
   printf 'pid=%s\nstart=%s\nclass=%s\nstate=%s\nproject=%s\ncwd=%s\nsince=%s\nadmitted_at=%s\nudid=%s\n' "$LAST" \
-    "$(ps -o lstart= -p "$LAST" | sed 's/^ *//;s/ *$//')" "$1" "$2" "$3" "$TMP" "$(( $(date +%s) - ${5:-0} ))" "$(date +%s)" "$4" > "$TESTRUN_STATE_DIR/runs/0000000000000001-$LAST"
+    "$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$LAST" | sed 's/^ *//;s/ *$//')" "$1" "$2" "$3" "$TMP" "$(( $(date +%s) - ${5:-0} ))" "$(date +%s)" "$4" > "$TESTRUN_STATE_DIR/runs/0000000000000001-$LAST"
 }
 shutdowns() { grep -c "shutdown $1" "$FAKE_SIMCTL_DIR/log"; }
 # reaped <udid>: block until the detached reaper of that device is gone (max 30 s)
