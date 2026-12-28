@@ -437,7 +437,7 @@ orch_review_worktree_create() {
     rm -f "$patch"; orch_review_worktree_remove "$wt"; return 1
   fi
   rm -f "$patch"
-  git -C "$root" ls-files --others --exclude-standard | while IFS= read -r p; do
+  git -C "$root" -c core.quotePath=false ls-files --others --exclude-standard | while IFS= read -r p; do
     [ -n "$p" ] || continue
     if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qxF -- "$p"; then continue; fi
     mkdir -p "$wt/$(dirname "$p")" && cp -p "$root/$p" "$wt/$p" && git -C "$wt" add -N -- "$p" >/dev/null 2>&1

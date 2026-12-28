@@ -43,4 +43,39 @@ check "every pattern is reported with its line, harmless lines are not" "${want%
 rm new.txt; git checkout -q -- tracked.txt; echo harmless > new.txt
 check "harmless additions are clean" "SECRET_SCAN_RESULT=CLEAN" "$(bash "$HERE/pre-checks.sh" | head -1)"
 
+# Reported gaps of 2026-12-26: single quotes, PHP arrays, file names git quotes, newer key formats.
+gaps=(
+  "generic-secret-assignment|pass""word = '$(x z1 8)'"
+  "generic-secret-assignment|'api""_key' => '$(x z1 8)',"
+  "openai-or-anthropic-api-key|sk""-proj-$(x aB_- 12)"
+  "openai-or-anthropic-api-key|sk""-ant-api03-$(x aB_- 24)"
+  "github-token|ghu""_$(x a 36)"
+  "aws-access-key-id|ASIA""$(x B 16)"
+  "slack-token|xapp""-1-$(x A1 10)"
+  "stripe-key|sk""_live_$(x a1 12)"
+  "stripe-key|whsec""_$(x a1 16)"
+  "google-api-key|key AQ"".$(x Ab8_ 10)"
+  "gitlab-token|glpat""-$(x a1 10)"
+  "npm-token|npm""_$(x a1 18)"
+  "sentry-token|sntrys""_$(x a1 20)"
+  "onepassword-service-token|ops""_$(x eyJ 20)"
+)
+for g in "${gaps[@]}"; do
+  printf '%s\n' "${g#*|}" > new.txt
+  check "gap: ${g%%|*} $(printf '%s' "${g#*|}" | cut -c1-12)" "new.txt:1: ${g%%|*}" "$(bash "$HERE/pre-checks.sh" | sed -n 2p)"
+done
+printf '%s\n' "{\\\"api""_key\\\": \\\"$(x ab1 7)\\\"}" > new.txt
+check "gap: escaped JSON" "new.txt:1: generic-secret-assignment" "$(bash "$HERE/pre-checks.sh" | sed -n 2p)"
+printf '%s\n' "let fantasiaBackgroundColorName = 1" ".risk-admin-dashboard-navigation-container-wide" "'current_password' => 'current_password'," > new.txt
+check "ordinary code is clean" "SECRET_SCAN_RESULT=CLEAN" "$(bash "$HERE/pre-checks.sh" | head -1)"
+echo harmless > new.txt
+for f in Schlüssel.txt "mit leer.txt"; do
+  echo base > "$f"; G add "$f"; G commit -qm "$f"; printf '%s\n' "ghp""_$(x a 36)" >> "$f"
+  check "tracked file name $f" "$f:2: github-token" "$(bash "$HERE/pre-checks.sh" | sed -n 2p)"
+  git checkout -q -- "$f"
+done
+printf '%s\n' "ghp""_$(x a 36)" > Übersicht.txt
+check "untracked file name with umlaut" "Übersicht.txt:1: github-token" "$(bash "$HERE/pre-checks.sh" | sed -n 2p)"
+rm Übersicht.txt
+
 [ "$FAIL" = 0 ] && echo "all passed"; exit "$FAIL"

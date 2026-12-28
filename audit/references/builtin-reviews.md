@@ -39,24 +39,25 @@ forced worktree-remove git command whenever it is typed into a Bash call.
 One `Agent` call, `subagent_type: general-purpose`, `model: sonnet`, `run_in_background: false`:
 
 ```text
-The change to review is the uncommitted diff of the temporary worktree {REVIEW_WORKTREE}, and nothing else.
-Your shell does not start there and a `cd` does not persist between commands: run every git command as
-`git -C {REVIEW_WORKTREE} ...` and read files by absolute path under that directory.
-First run `git -C {REVIEW_WORKTREE} diff HEAD` (it includes new files). Then invoke the Skill tool with skill
-"code-review" and args "high". Pass no --comment and no --fix. The skill may show or collect a diff from
-another directory (your start directory, or a branch against main): discard that and review only the diff
-you just read. A finding on a file that is not listed by `git -C {REVIEW_WORKTREE} diff HEAD --name-only`
-is out of scope: drop it. Do not edit any file and do not post comments.
+Invoke the Skill tool once with skill "code-review" and args exactly this line, not shortened:
+
+high the uncommitted diff of the git worktree {REVIEW_WORKTREE} and nothing else: run every git command as `git -C {REVIEW_WORKTREE}`, collect the diff with `git -C {REVIEW_WORKTREE} diff HEAD`, read files by absolute path under that directory, ignore the current directory and its branch
+
+Pass no --comment and no --fix. Then run `git -C {REVIEW_WORKTREE} diff HEAD --name-only` (it includes new files):
+a finding on a file that is not in that list is out of scope, drop it. If the skill says it reviewed another
+target, reply {"error":"wrong target"} instead of the findings. Do not edit any file and do not post comments.
 Reply with only this JSON (an empty list is valid):
 {"findings":[{"id":"code_review-0-N","dimension":"code_quality","files":[{"path":"...","lines":"12-18"}],
 "issue":"max 50 words, file:line references, no code, never a secret value","severity":null}]}
 severity is the skill's own wording (Critical|Important|Minor) or null.
 ```
 
-The prompt never says `cd {REVIEW_WORKTREE}`: the worktree lies under `$TMPDIR`, outside the session's
-working directories, so a `cd` there does not persist and the skill collected its diff in the agent's
-start directory (the session's project root). Observed 2026-11-13: three audits reviewed older commits
-of the main checkout instead of the scope; reproduced with a scratch repo.
+The target stands in the skill's args because the skill runs in a fork of its own: it sees its args, not this
+prompt, and starts in the session's directory. With plain `high` it reviewed older commits of the main checkout
+(2026-11-13, three audits) or, on an empty diff there, a commit of another branch (2026-12-27). The args form
+was checked on 2026-12-28 from a foreign repo: only the review worktree was reviewed. The worktree lies under
+`$TMPDIR`, outside the session's working directories, so a `cd` there does not persist either.
+On `{"error":"wrong target"}` dispatch the agent once more; a second one is a failed review, not a clean one.
 
 ## Checklist agent (b)
 

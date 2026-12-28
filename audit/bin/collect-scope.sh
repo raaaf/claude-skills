@@ -39,10 +39,10 @@ fi
 # --- 3. Collect changed files (deduped) -----------------------------------
 FILES=$(
   {
-    git diff --name-only "$BASE_REF"...HEAD 2>/dev/null || true
-    git diff --name-only
-    git diff --name-only --staged
-    git ls-files --others --exclude-standard
+    git -c core.quotePath=false diff --name-only "$BASE_REF"...HEAD 2>/dev/null || true
+    git -c core.quotePath=false diff --name-only
+    git -c core.quotePath=false diff --name-only --staged
+    git -c core.quotePath=false ls-files --others --exclude-standard
   } | grep -v '^$' | grep -vE '(^|/)(\.claude/audits|\.audit)/' | sort -u || true   # audit logs are never a review subject; in scope they set copy/ux to incomplete (2026-09-20)
 )
 

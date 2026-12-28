@@ -49,18 +49,28 @@ collapsed=$(printf '%s' "$cmd" | sed -E \
   -e "s/$REPO_OPT(\"?[^[:space:]\"]*)($SUBST)/\\1\\3\$_/g" \
   -e "s/$REPO_OPT"'"[^"]*\$[^"]*"/\1$_/g')
 # A literal path with spaces (quoted or backslash-escaped) becomes one word in a third form: characters that would end
-# the word or be stripped below turn into \001-\006 and are turned back when the repo is read.
-literal=""
-case "$cmd" in *push*) literal=$(printf '%s' "$cmd" | perl -pe '
-  s{('"$REPO_OPT"')((?:"(?:\\.|[^"\\])*"|\x27[^\x27]*\x27|\\.|[^\s"\x27;&|\\])+)}{
+# the word or be stripped below turn into \001-\006 and are turned back when the repo is read. The fourth form does the
+# same for the other values that may stand before `push`: `-c user.name="A B"`, `GIT_SSH_COMMAND="ssh -i k"` and the path
+# of a `cd`. It is a form of its own because these options also match inside quoted text (`-m "set timeout=30"`).
+WORD_OPT="($REPO_OPT"'|-c\s+|(?<![\w.-])(?:cd|pushd)\s+(?:-\S+\s+)*|(?<![\w-])[A-Za-z_]\w*=)'
+one_word() {
+  printf '%s' "$cmd" | perl -pe '
+  s{'"$1"'((?:"(?:\\.|[^"\\])*"|\x27[^\x27]*\x27|\\.|[^\s"\x27;&|\\])+)}{
     my ($opt, $path) = ($1, $4);
     $path =~ s/"((?:\\.|[^"\\])*)"|\x27([^\x27]*)\x27|\\(.)/defined $1 ? $1 =~ s{\\(["\\\$`])}{$1}gr : defined $2 ? $2 : $3/ge;
     $path =~ tr/ \x27"&;|/\001-\006/;
     "$opt$path"
-  }ge' 2>/dev/null) || literal="" ;; esac
+  }ge' 2>/dev/null || true
+}
+literal="" words=""
+case "$cmd" in *push*) literal=$(one_word "($REPO_OPT)"); words=$(one_word "$WORD_OPT") ;; esac
 cmd="$cmd
+:next-form:
 $collapsed
-$literal"
+:next-form:
+$literal
+:next-form:
+$words"
 
 # Anchor on `git` in COMMAND POSITION rather than matching it as a bare word
 # anywhere: a plain \b<git>\b also fires inside quoted text and arguments
@@ -175,29 +185,54 @@ cwd=$(echo "$input" | jq -r '.cwd')
 # target of the repo's current branch (@{push}, else its name) is main/master. Fail closed: a
 # destination built from $, a backtick or a glob, or a push with no destination whose repo the
 # static parse cannot pin (cd/pushd, --git-dir, --work-tree, GIT_DIR=), counts as protected. So does HEAD when the
-# repo path holds a $ or a backtick: the branch it names is unknown.
+# repo path holds a $ or a backtick, or names no repo: the branch is unknown. After a cd, HEAD is judged in both
+# directories, because a cd inside a subshell does not last.
 protected=0
 unresolved_repo=0
 printf '%s' "$cmd" | grep -qE '(^|[^[:alnum:]_-])(cd|pushd)[[:space:]][^;&|]*[$`]|(--(git-dir|work-tree)[=[:space:]]|GIT_DIR=|GIT_WORK_TREE=)[^[:space:];&|]*[$`]' && unresolved_repo=1
 uncertain_repo=0
 printf '%s' "$cmd" | grep -qE '(^|[^[:alnum:]_-])(cd|pushd)[[:space:]]|--git-dir|--work-tree|GIT_DIR=|GIT_WORK_TREE=' && uncertain_repo=1
+# Absolute path of the word $2, relative to $1: quotes stripped, ~ expanded, the third form's stand-ins turned back.
+abs_path() {
+  local w="${2//[\"\']/}"
+  w="${w/#\~/$HOME}"; w=$(printf '%s' "$w" | tr '\001-\006' " '\"&;|")
+  case "$w" in /*) printf '%s' "$w" ;; *) printf '%s' "$1/$w" ;; esac
+}
+cd_dir="" cd_dirs=()
 while IFS= read -r seg; do
+  [ "$seg" = :next-form: ] && { cd_dir="" cd_dirs=(); continue; }
+  if [[ "$seg" =~ (^|[[:space:]\(\{\`])(cd|pushd)[[:space:]]+(-[^[:space:]]+[[:space:]]+)*([^[:space:]\)]+) ]]; then
+    w="${BASH_REMATCH[4]}"
+    # A word cut inside its quotes or before an escaped space: the last form holds the whole path.
+    case "$w" in
+      \"*\"|\'*\') ;;
+      *\"*|*\'*|*\\) w="" ;;
+    esac
+    [ -z "$w" ] || { cd_dir=$(abs_path "${cd_dir:-$cwd}" "$w"); cd_dirs+=("$cd_dir"); }
+  fi
   echo "$seg" | grep -qiE "${GIT_ANCHOR}${WRAPPER}${BIN_PATH}git\s+${OPTS}push" || continue
   read -ra toks <<< "$seg"
-  repo="$cwd" state=pre remote_seen=0 skip_next=0 refspecs=()
+  base="${cd_dir:-$cwd}" git_dir="" state=pre remote_seen=0 skip_next=0 refspecs=()
+  repo="$base"
   for t in ${toks[@]+"${toks[@]}"}; do
+    case "$t" in \#*) break ;; esac   # a comment
     t="${t//[\"\']/}"
+    case "$t" in *'('*) ;; *) t="${t%%)*}"; [ -n "$t" ] || continue ;; esac   # the end of a subshell
     case "$state" in
-      pre) case "$t" in git|*/git|\\git) state=git ;; esac ;;
+      pre) case "${t##*[\(\`]}" in GIT_DIR=*) git_dir="${t#*=}" ;; git|*/git|\\git) state=git ;; esac ;;
       git)
-        if [ "$skip_next" = c ]; then
-          t="${t/#\~/$HOME}"; t=$(printf '%s' "$t" | tr '\001-\006' " '\"&;|"); case "$t" in /*) repo="$t" ;; *) repo="$cwd/$t" ;; esac; skip_next=0
+        if [ "$skip_next" = c ]; then repo=$(abs_path "$base" "$t"); skip_next=0
+        elif [ "$skip_next" = d ]; then git_dir="$t"; skip_next=0
         elif [ "$t" = -C ]; then skip_next=c
+        elif [ "$t" = --git-dir ]; then skip_next=d
+        elif [ "${t#--git-dir=}" != "$t" ]; then git_dir="${t#--git-dir=}"
         elif [ "$t" = push ]; then state=args
         fi ;;
       args)
         if [ "$skip_next" = 1 ]; then skip_next=0; continue; fi
         case "$t" in
+          [0-9]*[\<\>]|[\<\>]|'>>') skip_next=1 ;;   # a redirection and its target are no refspec
+          [0-9]*[\<\>]*|[\<\>]*) ;;
           --all|--mirror) protected=1 ;;
           -o|--push-option|--repo|--receive-pack|--exec) skip_next=1 ;;
           -*) ;;
@@ -207,6 +242,7 @@ while IFS= read -r seg; do
   done
   unresolved=$unresolved_repo
   case "$repo" in *'$'*|*'`'*) unresolved=1 ;; esac
+  [ -n "$git_dir" ] && repo=$(abs_path "$repo" "$git_dir")
   current=$(git -C "$repo" branch --show-current 2>/dev/null || true)
   if [ "${#refspecs[@]}" = 0 ]; then
     [ "$uncertain_repo$unresolved" = 00 ] || protected=1
@@ -216,9 +252,17 @@ while IFS= read -r seg; do
   fi
   for r in ${refspecs[@]+"${refspecs[@]}"}; do
     case "$r" in *'$'*|*'`'*|*'*'*) protected=1; continue ;; esac
-    dst="${r##*:}"; dst="${dst#+}"; dst="${dst#refs/heads/}"
-    if [ "$dst" = HEAD ] || [ "$dst" = @ ]; then dst="$current"; [ "$unresolved" = 1 ] && protected=1; fi
-    case "$dst" in main|master) protected=1 ;; esac
+    dst="${r##*:}"; dst="${dst#+}"; dst="${dst#refs/}"; dst="${dst#heads/}"
+    if [ "$dst" = HEAD ] || [ "$dst" = @ ]; then
+      dst="$current"; [ "$unresolved" = 1 ] && protected=1
+      if [ "$repo" = "$cd_dir" ]; then
+        for d in "$cwd" "${cd_dirs[@]}"; do
+          case "$(git -C "$d" branch --show-current 2>/dev/null || true)" in main|master) protected=1 ;; esac
+        done
+      fi
+    fi
+    # An empty destination: `:` pushes every matching branch, and a HEAD whose branch cannot be read is unknown.
+    case "$dst" in ""|main|master) protected=1 ;; esac
   done
 done <<< "$(printf '%s\n' "$cmd" | tr ';&|' '\n\n\n')"
 [ "$protected" = 1 ] || exit 0

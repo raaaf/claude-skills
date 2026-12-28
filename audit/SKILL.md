@@ -81,7 +81,7 @@ orch_state_save REVIEW_WORKTREE SENSITIVE_PATHS
 
 Dispatch in one assistant message (both `run_in_background: false`, they run in parallel; prompts and JSON reply contract in the references):
 
-- (a) always: one `general-purpose` agent, `model: sonnet`, running Skill `code-review` with args `high` inside `REVIEW_WORKTREE`: `references/builtin-reviews.md`.
+- (a) always: one `general-purpose` agent, `model: sonnet`, running Skill `code-review` with args `high` plus the worktree as target (plain `high` reviews the session directory): `references/builtin-reviews.md`.
 - (b) only when `SENSITIVE_PATHS` is non-empty: one `code-reviewer` agent (read-only, `effort: high` in its definition; `security-auditor` carries `effort: max`), `model: sonnet`, prompt = `references/sensitive-checklist.md` with the paths filled in.
 
 Then remove the worktree in a fresh block, also when a review failed:
