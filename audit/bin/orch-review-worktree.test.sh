@@ -43,3 +43,9 @@ expect "$([ -e "$WT" ] && echo present || echo gone)" 'gone' 'remove deletes the
 WT2=$(orch_review_worktree_create "$BASE")
 expect "$(git -C "$WT2" diff --name-only | tr '\n' ' ')" 'a.txt b.txt c.txt outside.txt ' 'no scope list: the whole tree'
 orch_review_worktree_remove "$WT2"
+
+printf 'neu\n' > Übersicht.txt
+FILES=$(bash "$SCRIPT_DIR/collect-scope.sh" | grep '^Übersicht.txt$' | head -1)
+WT3=$(orch_review_worktree_create "$BASE" "$FILES")
+expect "$(git -C "$WT3" -c core.quotePath=false diff --name-only)" 'Übersicht.txt' 'an untracked file with an umlaut reaches the review'
+orch_review_worktree_remove "$WT3"

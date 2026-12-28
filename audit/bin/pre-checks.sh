@@ -75,7 +75,7 @@ SECRET_PATTERN_REGEXES=(
   '-----BEGIN [A-Z ]*PRIVATE KEY-----'
   'gh[pousr]_[A-Za-z0-9]{36}'
   'github_pat_[A-Za-z0-9_]{82}'
-  'sk-[A-Za-z0-9]{32,}|sk-ant-[A-Za-z0-9_-]{80,}|sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{32,}'
+  'sk-[A-Za-z0-9]{32,}|sk-ant-[A-Za-z0-9_-]{80,}|(^|[^A-Za-z0-9])sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{32,}'
   '(xox[baprs]|xapp)-[A-Za-z0-9-]{10,}'
   'SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}'
   'AIza[0-9A-Za-z_-]{35}|(^|[^A-Za-z0-9])AQ\.[A-Za-z0-9_-]{40,}'
@@ -84,12 +84,16 @@ SECRET_PATTERN_REGEXES=(
   '(^|[^A-Za-z0-9])npm_[A-Za-z0-9]{36}'
   'sntry[su]_[A-Za-z0-9+/=_-]{32,}'
   '(^|[^A-Za-z0-9])ops_eyJ[A-Za-z0-9+/=_-]{40,}'
-  '(api[_-]?key|secret|password|token|passwd)["'"'"' ]*(=>|[:=])["'"'"' ]*[A-Za-z0-9/+=_-]{16,}'
+  '(api[_-]?key|secret|password|token|passwd)["'"'"'\ ]*(=>|[:=])["'"'"'\ ]*[A-Za-z0-9/+=_-]{16,}'
 )
 
 # All patterns as one alternation, to drop harmless lines with one grep per file
 # before the per-line matching below, which starts up to 20 processes per line.
 SECRET_ANY=$(IFS='|'; printf '%s' "${SECRET_PATTERN_REGEXES[*]}")
+
+GENERIC_KEY='(api[_-]?key|secret|password|token|passwd)["'"'"'\ ]*'
+GENERIC_NO_ARROW="$GENERIC_KEY[:=][\"'\\ ]*[A-Za-z0-9/+=_-]{16,}"
+GENERIC_ARROW_DIGIT="$GENERIC_KEY=>[\"'\\ ]*[A-Za-z/+=_-]*[0-9]"
 
 # Prints the name of the first pattern matching $1 on stdout; fails silently
 # (no output) if nothing matches. Never echoes the matched text itself.
@@ -98,7 +102,13 @@ match_secret_pattern() {
   local count="${#SECRET_PATTERN_NAMES[@]}"
   local i
   for ((i = 0; i < count; i++)); do
-    if printf '%s' "$content" | grep -qiE -- "${SECRET_PATTERN_REGEXES[$i]}"; then
+    local flags=-qiE
+    # AWS key ids are upper case; `fantasiaBackgroundColorName` is not one.
+    [ "${SECRET_PATTERN_NAMES[$i]}" = aws-access-key-id ] && flags=-qE
+    if printf '%s' "$content" | grep "$flags" -- "${SECRET_PATTERN_REGEXES[$i]}"; then
+      # A PHP array maps field names to words ('current_password' => 'current_password'): the value needs a digit there.
+      if [ "${SECRET_PATTERN_NAMES[$i]}" = generic-secret-assignment ] \
+        && ! printf '%s' "$content" | grep -qiE -- "$GENERIC_NO_ARROW|$GENERIC_ARROW_DIGIT"; then continue; fi
       printf '%s' "${SECRET_PATTERN_NAMES[$i]}"
       return 0
     fi

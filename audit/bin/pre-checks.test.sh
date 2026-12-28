@@ -64,6 +64,10 @@ for g in "${gaps[@]}"; do
   printf '%s\n' "${g#*|}" > new.txt
   check "gap: ${g%%|*} $(printf '%s' "${g#*|}" | cut -c1-12)" "new.txt:1: ${g%%|*}" "$(bash "$HERE/pre-checks.sh" | sed -n 2p)"
 done
+printf '%s\n' "{\\\"api""_key\\\": \\\"$(x ab1 7)\\\"}" > new.txt
+check "gap: escaped JSON" "new.txt:1: generic-secret-assignment" "$(bash "$HERE/pre-checks.sh" | sed -n 2p)"
+printf '%s\n' "let fantasiaBackgroundColorName = 1" ".risk-admin-dashboard-navigation-container-wide" "'current_password' => 'current_password'," > new.txt
+check "ordinary code is clean" "SECRET_SCAN_RESULT=CLEAN" "$(bash "$HERE/pre-checks.sh" | head -1)"
 echo harmless > new.txt
 for f in Schlüssel.txt "mit leer.txt"; do
   echo base > "$f"; G add "$f"; G commit -qm "$f"; printf '%s\n' "ghp""_$(x a 36)" >> "$f"

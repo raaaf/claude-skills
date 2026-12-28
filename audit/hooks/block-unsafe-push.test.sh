@@ -121,6 +121,19 @@ check allow "GIT_DIR=$TMP/repo-feature/.git git push origin HEAD"
 check allow "cd $TMP/repo-feature && git push -u origin HEAD"
 check ask 'git --git-dir=/does/not/exist push origin HEAD'
 check ask 'cd x $(git push origin main)'
+# Text that looks like an option inside a commit message does not garble the quoted repo path.
+check ask "git -C \"$TMP/on main\" commit -m \"set timeout=30\" && git -C \"$TMP/on main\" push origin main"
+# Subshells, redirections and comments are no part of the refspec.
+check ask '(git push origin main)'
+check ask 'OUT=$(git push origin main 2>&1)'
+check ask '(git push origin HEAD:main)'
+check allow '(git push origin feature/y)'
+check allow 'OUT=$(git push origin feature/y 2>&1)'
+check allow 'git push origin feature/x # note: done'
+check allow 'git push origin feature/x 2>/dev/null'
+check ask "if cd $TMP/repo-main; then git push origin HEAD; fi"
+check ask "OUT=\"\$(cd $TMP/repo-main && git push origin HEAD 2>&1)\""
+check ask "cd $TMP/repo-main && (cd $TMP/repo-feature && ls); git push origin HEAD"
 # `:` pushes every matching branch; heads/main is main.
 check ask 'git push origin :'
 check ask 'git push origin +:'
@@ -129,6 +142,9 @@ check allow 'git push origin :feature/x'
 check allow 'git push origin feature/x:heads/feature/x'
 git -C "$CWD" switch -q main
 check ask 'git push origin @'
+check ask 'git push origin 2>&1 | tail -3'
+check ask 'git push origin > push.log'
+check ask 'git push origin # to main'
 check ask 'git push origin +@'
 touch "$MARKER"
 check allow 'git push origin main'
