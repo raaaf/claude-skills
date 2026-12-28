@@ -104,7 +104,7 @@ if { [ -f "requirements.txt" ] || [ -f "pyproject.toml" ]; } && command -v pip-a
     SEC_TIMEOUT=1
     note "pip-audit timed out after ${NET_TIMEOUT_SECS}s — security result may be incomplete"
   else
-    if echo "$AUDIT_OUT" | grep -qiE "found [1-9][0-9]* vulnerab"; then
+    if echo "$AUDIT_OUT" | grep -qiE "found [1-9][0-9]* (known )?vulnerab"; then
       N=$(echo "$AUDIT_OUT" | grep -oiE "found [0-9]+" | grep -oE "[0-9]+" | head -1)
       VULN_COUNT=$((VULN_COUNT + ${N:-1}))
       echo "$AUDIT_OUT" | head -20

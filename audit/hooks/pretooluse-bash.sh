@@ -41,8 +41,9 @@ input=$(cat)
 # The check runs against the unparsed JSON, which over-matches slightly: a cwd
 # or an unrelated argument containing `git` (or `.github`, `digit`, ...) falls
 # through to the full checks. That is the safe direction -- over-matching
-# costs the old code path, under-matching would skip a guard.
-if ! printf '%s' "$input" | grep -q 'git'; then
+# costs the old code path, under-matching would skip a guard. Case-insensitive
+# like both guards: `GIT` runs the binary on a case-insensitive volume.
+if ! printf '%s' "$input" | grep -qi 'git'; then
   exit 0
 fi
 

@@ -219,7 +219,7 @@ while IFS= read -r seg; do
     t="${t//[\"\']/}"
     case "$t" in *'('*) ;; *) t="${t%%)*}"; [ -n "$t" ] || continue ;; esac   # the end of a subshell
     case "$state" in
-      pre) case "${t##*[\(\`]}" in GIT_DIR=*) git_dir="${t#*=}" ;; git|*/git|\\git) state=git ;; esac ;;
+      pre) case "${t##*[\(\`]}" in GIT_DIR=*) git_dir="${t#*=}" ;; [Gg][Ii][Tt]|*/[Gg][Ii][Tt]|\\[Gg][Ii][Tt]) state=git ;; esac ;;
       git)
         if [ "$skip_next" = c ]; then repo=$(abs_path "$base" "$t"); skip_next=0
         elif [ "$skip_next" = d ]; then git_dir="$t"; skip_next=0

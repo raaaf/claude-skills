@@ -48,6 +48,11 @@ check ask 'cd /elsewhere && git push'
 check ask 'git --git-dir=/elsewhere/.git push'
 check allow 'git push -o ci.skip origin feature/y'
 check ask 'git push -o ci.skip origin main'
+# The binary resolves under any casing on a case-insensitive volume.
+for bin in GIT Git /usr/bin/GIT '\GIT'; do
+  check ask "$bin push origin main"
+  check allow "$bin push origin feature/y"
+done
 # A repo path the static parse cannot resolve: a push of HEAD or without a destination may land on main.
 for path in '"$W"' '$W' '"${W}"' '"$W/sub"' '"$HOME/Local Sites/x"' '$(pwd)' '"$(git rev-parse --show-toplevel)"' '"$(dirname "$(pwd)")"' '/a/$(git rev-parse HEAD)' '`pwd`' '"`git rev-parse --show-toplevel`"'; do
   check ask "git -C $path push origin HEAD"
