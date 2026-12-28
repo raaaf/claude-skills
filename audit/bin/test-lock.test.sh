@@ -18,6 +18,11 @@ check() { # name expected actual
 
 check "--cmd word-splits a multi-word string" "a b" "$(bash "$LOCK" --cmd "printf '%s %s' a b" 2>/dev/null)"
 check "--cmd passes the exit status through" "3" "$(bash "$LOCK" --cmd "exit 3" >/dev/null 2>&1; echo $?)"
+echo pipe > "$TMP/pipe.txt"; git -C "$TMP" add pipe.txt; git -C "$TMP" -c user.email=t@t -c user.name=t commit -qm pipe
+for n in 1 2; do
+  check "--cached: a red run piped into tail stays red (call $n)" "3 0" \
+    "$(bash "$LOCK" --cached --cmd "(echo red; exit 3) | tail -1" >"$TMP/pipe.out" 2>&1; echo "$? $(grep -c TEST_CACHE_HIT "$TMP/pipe.out")")"
+done
 check "--cmd without a string is a usage error" "64" "$(bash "$LOCK" --cmd >/dev/null 2>&1; echo $?)"
 check "argv form keys on the destination id" "KEYED" \
   "$(bash "$LOCK" bash -c '[ -d "$0/claude-audit-test-lock-AAA" ] && echo KEYED' "$GC" -destination 'platform=iOS Simulator,id=AAA' 2>/dev/null)"

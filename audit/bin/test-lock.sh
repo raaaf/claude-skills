@@ -77,7 +77,8 @@ if [ "${1:-}" = "--cached" ]; then CACHED=1; shift; fi
 if [ "${1:-}" = "--cmd" ]; then
   [ $# -eq 2 ] || { echo "usage: test-lock.sh [--cached] --cmd \"<command string>\"" >&2; exit 64; }
   CMD_STRING=$2
-  set -- bash -c "$CMD_STRING"
+  # --cached remembers the result, so a red run piped into tail must not end with tail's status.
+  if [ "$CACHED" = 1 ]; then set -- bash -o pipefail -c "$CMD_STRING"; else set -- bash -c "$CMD_STRING"; fi
 fi
 
 # A direct, unfiltered full run typed by an agent (`php artisan test`, `composer test`, `bun test`...) is cached

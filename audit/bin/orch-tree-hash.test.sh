@@ -27,3 +27,11 @@ printf 'PASS untracked included, ignored excluded, index untouched\n'
 git add -A; git commit -q -m add
 [ "$(orch_tree_hash)" = "$before" ] || fail 'hash differs after commit'
 printf 'PASS hash stable across commit\n'
+
+# A same-size edit in the second the index was written, hashed a second later: git only rereads the file
+# when the copied index keeps its own time (2026-12-28, a changed tree was served from the test cache).
+perl -MTime::HiRes=time,sleep -e 'sleep(1.02 - (time - int(time)))'
+printf 'c\n' > a.txt; git add a.txt; before=$(orch_tree_hash)
+printf 'd\n' > a.txt; sleep 1.1
+[ "$(orch_tree_hash)" != "$before" ] || fail 'same-second edit missed'
+printf 'PASS same-second edit changes the hash\n'

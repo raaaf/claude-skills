@@ -9,7 +9,7 @@ idx=$(git rev-parse --git-path index 2>/dev/null) || exit 1
 tmp=$(mktemp "${TMPDIR:-/tmp}/orch-tree-index.XXXXXX") || exit 1
 trap 'rm -f "$tmp"' EXIT
 if [ -s "$idx" ]; then
-  cp "$idx" "$tmp" || exit 1
+  cp -p "$idx" "$tmp" || exit 1   # -p: with a newer index time git misses a same-size edit made in the same second
 else
   rm -f "$tmp"   # an empty file is no valid index; git creates it on add
 fi

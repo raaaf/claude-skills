@@ -32,11 +32,12 @@ DEFAULT_BRANCH=$(resolve_default_branch)
 BASE_REF=$(resolve_base_ref "$DEFAULT_BRANCH")
 
 # Collect changed files once; reuse across checks.
+# core.quotePath=false: git otherwise prints `Schl\303\274ssel.txt` in quotes, a path that no file on disk has.
 CHANGED=$(
   {
-    git diff --name-only "$BASE_REF"...HEAD 2>/dev/null || true
-    git diff --name-only HEAD 2>/dev/null || true
-    git ls-files --others --exclude-standard
+    git -c core.quotePath=false diff --name-only "$BASE_REF"...HEAD 2>/dev/null || true
+    git -c core.quotePath=false diff --name-only HEAD 2>/dev/null || true
+    git -c core.quotePath=false ls-files --others --exclude-standard
   } | grep -v '^$' | sort -u || true
 )
 
@@ -61,19 +62,29 @@ SECRET_PATTERN_NAMES=(
   "slack-token"
   "sendgrid-api-key"
   "google-api-key"
+  "stripe-key"
+  "gitlab-token"
+  "npm-token"
+  "sentry-token"
+  "onepassword-service-token"
   "generic-secret-assignment"
 )
 SECRET_PATTERN_REGEXES=(
   'aws_access_key_id|aws_secret_access_key'
-  'AKIA[0-9A-Z]{16}'
+  '(AKIA|ASIA)[0-9A-Z]{16}'
   '-----BEGIN [A-Z ]*PRIVATE KEY-----'
-  'ghp_[A-Za-z0-9]{36}|gho_[A-Za-z0-9]{36}|ghs_[A-Za-z0-9]{36}'
+  'gh[pousr]_[A-Za-z0-9]{36}'
   'github_pat_[A-Za-z0-9_]{82}'
-  'sk-[A-Za-z0-9]{32,}|sk-ant-[A-Za-z0-9-]{80,}'
-  'xox[baprs]-[A-Za-z0-9-]{10,}'
+  'sk-[A-Za-z0-9]{32,}|sk-ant-[A-Za-z0-9_-]{80,}|sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{32,}'
+  '(xox[baprs]|xapp)-[A-Za-z0-9-]{10,}'
   'SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}'
-  'AIza[0-9A-Za-z_-]{35}'
-  '(api[_-]?key|secret|password|token|passwd)["\x27 ]*[:=]["\x27 ]*[A-Za-z0-9/+=_-]{16,}'
+  'AIza[0-9A-Za-z_-]{35}|(^|[^A-Za-z0-9])AQ\.[A-Za-z0-9_-]{40,}'
+  '(sk|rk)_live_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9+/]{24,}'
+  'glpat-[A-Za-z0-9_-]{20}'
+  '(^|[^A-Za-z0-9])npm_[A-Za-z0-9]{36}'
+  'sntry[su]_[A-Za-z0-9+/=_-]{32,}'
+  '(^|[^A-Za-z0-9])ops_eyJ[A-Za-z0-9+/=_-]{40,}'
+  '(api[_-]?key|secret|password|token|passwd)["'"'"' ]*(=>|[:=])["'"'"' ]*[A-Za-z0-9/+=_-]{16,}'
 )
 
 # All patterns as one alternation, to drop harmless lines with one grep per file
