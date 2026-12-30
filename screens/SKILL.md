@@ -319,13 +319,15 @@ this phase's own report table before running the block (same convention as `audi
 Phase 5's `{N_CRITICAL}` placeholders: the orchestrator writes literal values, not a shell
 variable read from an earlier block).
 
-## Unattended refresh (`refresh`, iOS only)
+## Unattended refresh (`refresh`, iOS and web)
 
-`node "$SCREENS_BIN" refresh --project <root> [--platform ios] [--timeout-min 45]` recaptures the
+`node "$SCREENS_BIN" refresh --project <root> [--platform ios|web] [--timeout-min 45]` recaptures the
 entries `plan` reports stale or new without a Claude session; it is meant for unattended jobs
 (launchd, cron), not for the interactive flow above. Order: `down` sweep of leftovers, trust check,
-`plan`, then (only when an entry needs a capture) `up`, the `xcodebuild` driver once per theme,
-`promote`, `index`; `down` runs in a `finally` after `up`. Nothing stale ends with
+`plan`, then (only when an entry needs a capture) `up`, the driver (iOS: `xcodebuild` once per theme;
+web: one Playwright run over the planned ids, with the project's own installed Playwright, see
+`references/platform-web.md` "Unattended refresh"), `promote`, `index`; `down` runs in a `finally`
+after `up`. Nothing stale ends with
 `refreshed: false`. No discovery: entries missing from the manifest stay missing. No prompts.
 
 It prints exactly one JSON line `{project, platform, refreshed, changed, reason}` (`changed` = screens
@@ -334,9 +336,10 @@ It prints exactly one JSON line `{project, platform, refreshed, changed, reason}
 `locked` (another run holds `.screens/.lock`), `disk` (under 8 GB free), `config_incomplete`,
 `no_project` (`--project` has no `.screens/config.json`), `up_failed` (`up` failed for another
 reason, the driver never ran), `driver_failed` (also: the driver passed but captured no PNG),
-`internal_error` (unexpected exception), `timeout` (wall clock, checked before every theme pass;
-kills the driver's whole process group), `web_unsupported` (any platform except `ios` in this
-version). SIGTERM/SIGINT while the driver runs kill its process group, run the `down` sweep and
+`internal_error` (unexpected exception), `timeout` (wall clock, checked before every driver pass;
+kills the driver's whole process group), `port_in_use` (web: something already listens on
+`web.port`), `platform_unsupported` (any platform except `ios` and `web`). On web a failed
+Playwright test is `driver_failed` and nothing is promoted. SIGTERM/SIGINT while the driver runs kill its process group, run the `down` sweep and
 exit non-zero. Only entries of the requested platform count as stale. The project root may be a subfolder of the git root
 (`ios/`): `--project` points at the folder that holds `.screens/`.
 

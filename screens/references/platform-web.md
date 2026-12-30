@@ -7,6 +7,7 @@ a `web` platform and `screens/templates/capture.spec.ts` has been scaffolded int
 ## Contents
 
 - [Invocation](#invocation)
+- [Unattended refresh](#unattended-refresh)
 - [What the spec does](#what-the-spec-does)
 - [Box sidecars](#box-sidecars)
 - [Server-side fixed clock (PHP projects, added after stage (b) STOP 2)](#server-side-fixed-clock-php-projects-added-after-stage-b-stop-2)
@@ -53,6 +54,17 @@ The spec reads `.screens/config.json` and `.screens/manifest.json` from `process
 test-collection time, not per-project templating, so the same `screens/templates/capture.spec.ts`
 file works unmodified for every Laravel/web pilot (repo `CLAUDE.md` "Reviewer: every generated
 driver must read the manifest at runtime instead of hard-coding entries").
+
+## Unattended refresh
+
+`screens.mjs refresh --platform web` runs the command above itself, once: `--no-install` (the
+project's own installed Playwright and browser), `--workers` from `up`'s output and `--grep` over the
+planned ids (regex characters escaped). Before `up` it refuses with `port_in_use` when `web.port` is
+already taken on 127.0.0.1, and it always passes `up --reseed`, because the isolated database may be
+shared with another checkout of the project that seeded another demo password. The incoming folder
+`.screens/.incoming/web` is emptied first; a non-zero exit or a run without any PNG is
+`driver_failed` and nothing is promoted. The spec needs no extra environment: it reads
+`config.json`, `manifest.json` and `secrets.local.json` (written by `up`) from the project root.
 
 ## What the spec does
 

@@ -10,8 +10,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, statSync, readdirSync } from 'node:fs';
 import { join, basename, dirname, sep } from 'node:path';
-import { tmpdir } from 'node:os';
+import { tmpdir, cpus } from 'node:os';
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:net';
 import { spawnSync } from 'node:child_process';
 
 // `resolveScreensOutputRoot`'s default (no `config.output_dir`) falls back
@@ -2480,7 +2481,7 @@ test('regenerateTopIndex: no project catalogs -> zero projects, still writes an 
   assert.ok(existsSync(join(centralRoot, 'index.html')));
 });
 
-// --- refresh: unattended iOS recapture ---------------------------------------
+// --- refresh: unattended recapture ---------------------------------------
 
 const REFRESH_IOS = { scheme: 'App', ui_test_target: 'AppUITests', project: 'App.xcodeproj', device_class: 'iphone' };
 
@@ -2582,12 +2583,75 @@ test('refresh: locked leaves the other run\'s lock file alone', async () => {
   assert.ok(existsSync(join(f.root, '.screens/.lock')));
 });
 
-test('refresh: platform web -> web_unsupported, non-zero, nothing run', async () => {
+test('refresh: platform android -> platform_unsupported, non-zero, nothing run', async () => {
   const f = refreshFixture();
-  const { result, exitCode } = await cmdRefresh(['--project', f.root, '--platform', 'web'], undefined, f.deps);
-  assert.equal(result.reason, 'web_unsupported');
+  const { result, exitCode } = await cmdRefresh(['--project', f.root, '--platform', 'android'], undefined, f.deps);
+  assert.equal(result.reason, 'platform_unsupported');
   assert.notEqual(exitCode, 0);
   assert.equal(f.log.length, 0);
+});
+
+// A trusted web project with two never-captured entries and a seed command.
+function webRefreshFixture({ port = 1, driverStatus = 0 } = {}) {
+  const root = fixture();
+  const config = {
+    output_dir: '${PROJECT_ROOT}/screenshots', project: 'demo', platforms: ['web'],
+    axes: { themes: ['light', 'dark'] }, web: { framework: 'vite', seed_command: 'seed', port },
+  };
+  writeJson(join(root, '.screens/config.json'), config);
+  writeJson(join(root, '.screens/manifest.json'), {
+    entries: ['home', 'a.b'].map((id) => ({ id, platform: 'web', area: 'a', view: id, sources: [] })),
+  });
+  writeJson(join(root, '.screens/state.json'), {
+    entries: {}, command_hash: computeCommandHash(config), seed_fingerprint: computeSeedFingerprint(root, config),
+  });
+  writeJson(join(root, '.screens/secrets.local.json'), { demo_password: 'x' });
+  const log = [];
+  const runner = (cmd, args) => {
+    log.push([cmd, ...args].join(' '));
+    return { stdout: '', status: 0 };
+  };
+  const drivenWith = [];
+  const driver = async (cmd, args, opts) => {
+    drivenWith.push({ cmd, args, opts });
+    writeFileSync(join(root, '.screens/.incoming/web/home__filled__guest__1440x900__light.png'), 'png');
+    return { status: driverStatus, timedOut: false };
+  };
+  return { root, log, drivenWith, deps: { runner, driver, portInUse: async () => false } };
+}
+
+test('refresh web: one Playwright pass over the planned ids with the workers of up, after a forced reseed', async () => {
+  const f = webRefreshFixture();
+  const { result } = await cmdRefresh(['--project', f.root, '--platform', 'web'], undefined, f.deps);
+  assert.deepEqual(result, { project: 'demo', platform: 'web', refreshed: true, changed: 1, reason: null });
+  assert.equal(f.drivenWith.length, 1);
+  assert.equal(f.drivenWith[0].cmd, 'nice');
+  assert.deepEqual(f.drivenWith[0].args, [
+    '-n', '10', 'npx', '--no-install', 'playwright', 'test', '.screens/web/capture.spec.ts',
+    '--config', '.screens/web/playwright.config.ts', `--workers=${playwrightWorkers(cpus().length)}`,
+    '--grep', '(?:^|\\s)(home|a\\.b)\\s',
+  ]);
+  assert.ok(f.log.includes('sh -c nice -n 10 seed'), 'seeded despite a matching fingerprint');
+});
+
+test('refresh web: a taken port ends with port_in_use before up', async () => {
+  const server = createServer();
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const f = webRefreshFixture({ port: server.address().port });
+  delete f.deps.portInUse;
+  const { result, exitCode } = await cmdRefresh(['--project', f.root, '--platform', 'web'], undefined, f.deps);
+  server.close();
+  assert.equal(result.reason, 'port_in_use');
+  assert.notEqual(exitCode, 0);
+  assert.equal(f.drivenWith.length, 0);
+  assert.ok(!f.log.includes('sh -c nice -n 10 seed'));
+});
+
+test('refresh web: a failed Playwright run promotes nothing, even with captures present', async () => {
+  const f = webRefreshFixture({ driverStatus: 1 });
+  const { result } = await cmdRefresh(['--project', f.root, '--platform', 'web'], undefined, f.deps);
+  assert.equal(result.reason, 'driver_failed');
+  assert.ok(!existsSync(join(f.root, 'screenshots/web')));
 });
 
 test('refresh: a failing driver ends with driver_failed, runs down, skips promote', async () => {
