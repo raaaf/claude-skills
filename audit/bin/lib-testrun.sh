@@ -431,7 +431,7 @@ _SWAP_AWK='{ for (i = 1; i < NF; i++) { if ($i == "total") t = $(i + 2) + 0; if 
 _tr_swap_pct() { _tr_swap_raw | awk "$_SWAP_AWK END { if (t > 0) printf \"%d\", u * 100 / t }"; }
 _tr_swap_over() { _tr_swap_raw | awk -v lim="${TESTRUN_SWAP_LIMIT_PCT:-80}" "$_SWAP_AWK END { exit !(t > 0 && u * 100 > t * lim) }"; }
 
-# _tr_extra_gate <class> <udid> <other heavy runs active> <seconds waited>: the two admission rules on top of the
+# _tr_extra_gate <class> <other heavy runs active> <seconds waited>: the two admission rules on top of the
 # slots. Sets _TR_WHY (sim-cap | swap) when it says wait, _TR_OVERRIDE=1 when it lets a run through despite swap.
 #  - sim-cap: _TR_CAP_BLOCK from _tr_sim_cap_check (xcode runs with a known simulator id only).
 #  - swap: swap use above TESTRUN_SWAP_LIMIT_PCT (80) % of the current swap total plus memory stress holds a heavy run back, but only
@@ -447,8 +447,8 @@ _tr_swap_stress() {
 _tr_extra_gate() {
   case "$1" in xcode|suite) ;; *) return 0 ;; esac
   if [ "$1" = xcode ] && [ "${_TR_CAP_BLOCK:-0}" = 1 ]; then _TR_WHY=sim-cap; return 1; fi
-  if [ "${3:-0}" -ge 1 ] && _tr_swap_over && _tr_swap_stress; then
-    if [ "${4:-0}" -lt "${TESTRUN_SWAP_WAIT:-120}" ]; then _TR_WHY=swap; return 1; fi
+  if [ "${2:-0}" -ge 1 ] && _tr_swap_over && _tr_swap_stress; then
+    if [ "${3:-0}" -lt "${TESTRUN_SWAP_WAIT:-120}" ]; then _TR_WHY=swap; return 1; fi
     _TR_OVERRIDE=1
   fi
   return 0
@@ -524,7 +524,7 @@ tr_admit() {
     if _tr_gate_enter; then
       active=$(_tr_active heavy "$id")
       if _tr_is_head "$id" "$class" && ! _tr_staggered "$id" && tr_pressure_ok "$active" \
-         && _tr_extra_gate "$class" "$udid" "$active" "$(( $(_tr_now) - t0 ))" && _tr_slot_take "$class" "$id"; then
+         && _tr_extra_gate "$class" "$active" "$(( $(_tr_now) - t0 ))" && _tr_slot_take "$class" "$id"; then
         now=$(_tr_now)
         _tr_set "$id" admitted_at "$now"; _tr_set "$id" progress_at "$now"; _tr_set "$id" state running
         TESTRUN_WORKERS=$(tr_workers "$(_tr_active heavy)"); TESTRUN_BROWSER_WORKERS=$(tr_browser_workers "$TESTRUN_WORKERS")
@@ -920,7 +920,6 @@ tr_run() {
 # keyed on the physical toplevel: git reports /private/var/..., a caller may pass /var/... or a symlinked path
 _tr_cache_file() { printf '%s/test-cache/%s' "$(_tr_state)" "$(cd "$1" 2>/dev/null && pwd -P | shasum | cut -c1-16)"; }
 tr_tree() { ( cd "$1" && bash "$_TR_LIB_DIR/tree-hash.sh" 2>/dev/null ); }
-_tr_tree() { tr_tree "$@"; }
 
 tr_cache_envkey() {  # <toplevel> <command>
   local top=$1 f
@@ -964,7 +963,7 @@ tr_cache_lookup() {
   tr_enabled || return 1
   local top=$1 file tree env ts ct ce now
   file=$(_tr_cache_file "$top"); [ -f "$file" ] || return 1
-  tree=$(_tr_tree "$top") && [ -n "$tree" ] || return 1
+  tree=$(tr_tree "$top") && [ -n "$tree" ] || return 1
   env=$(tr_cache_envkey "$top" "$2"); now=$(_tr_now)
   while read -r ts ct ce; do
     [ "$ce" = "$env" ] && [ $((now - ts)) -lt "${TESTRUN_CACHE_TTL:-1800}" ] || continue
@@ -990,7 +989,7 @@ tr_cache_put() {
     tr_event cache_skip reason=flaky; return 0
   fi
   tree=$pre
-  [ -n "$tree" ] || tree=$(_tr_tree "$top")
+  [ -n "$tree" ] || tree=$(tr_tree "$top")
   [ -n "$tree" ] || return 0
   env=$(tr_cache_envkey "$top" "$2")
   file=$(_tr_cache_file "$top")
@@ -1003,24 +1002,6 @@ tr_cache_put() {
 # --- test database registry ----------------------------------------------------------------------
 # $STATE/test-dbs.list holds one exact database name per line. Cleanup drops only listed names plus
 # their paratest workers <name>_test_<N>, matched by an exact regex, never by LIKE.
-
-# tr_db_name <base> <toplevel>: <base>_<slug>; refuses a base that is not a test database
-tr_db_name() {
-  local slug base; slug=$(tr_slug "$2")
-  base=${1%_"$slug"}
-  case "$base" in
-    *_test|*_testing) ;;
-    *) echo "testrun: refusing database '$1': a test database name must end in _test or _testing" >&2; return 1 ;;
-  esac
-  printf '%s_%s' "$base" "$slug"
-}
-
-tr_db_register() {
-  local list="$(_tr_state)/test-dbs.list"
-  printf '%s' "$1" | grep -qE '^[A-Za-z0-9_]+$' || return 1
-  mkdir -p "$(dirname "$list")" 2>/dev/null || return 1
-  grep -qxF "$1" "$list" 2>/dev/null || echo "$1" >> "$list"
-}
 
 # tr_db_drop_listed <toplevel>: DROP the worktree's listed databases and their workers, unlist them
 tr_db_drop_listed() {

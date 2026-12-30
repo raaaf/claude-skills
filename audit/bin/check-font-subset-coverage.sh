@@ -38,7 +38,7 @@ ROOT="${1:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 cd "$ROOT" 2>/dev/null || { echo "FONTCOVERAGE_RESULT=SKIP (root not found)"; exit 0; }
 
 command -v python3 >/dev/null 2>&1 || { echo "FONTCOVERAGE_RESULT=SKIP (python3 not available)"; exit 0; }
-python3 -c "import fontTools" >/dev/null 2>&1 || {
+python3 -c "import fontTools.ttLib" >/dev/null 2>&1 || {
   echo "FONTCOVERAGE_RESULT=SKIP (fontTools not installed — pip install fonttools)"
   exit 0
 }
@@ -84,11 +84,7 @@ import sys
 scan_files = [f for f in sys.argv[1].splitlines() if f]
 font_files = [f for f in sys.argv[2].splitlines() if f]
 
-try:
-    from fontTools.ttLib import TTFont
-except ImportError:
-    print("FONTCOVERAGE_RESULT=SKIP (fontTools import failed unexpectedly)")
-    sys.exit(0)
+from fontTools.ttLib import TTFont
 
 covered = set()
 readable_fonts = []

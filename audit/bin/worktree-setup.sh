@@ -135,7 +135,6 @@ APPS=$(cd "$WT" && find . -maxdepth 4 \( -name node_modules -o -name vendor -o -
 [ -n "$APPS" ] || { echo "worktree-setup: ok (nothing to set up)"; exit 0; }
 while IFS= read -r d; do
   [ "$d" = . ] && d=""
-  case "$d" in */*/*/*) continue ;; esac   # depth <= 3
   [ -z "$d" ] || [ -d "$MAIN/$d" ] || continue   # the folder is new on this branch: nothing to clone from
   is_mobile "$WT${d:+/$d}" && continue
   setup_dir "$d"

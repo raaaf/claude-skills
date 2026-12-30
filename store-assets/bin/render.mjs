@@ -11,8 +11,7 @@
 //
 // Without --scene/--format/--locale, renders every scene x locale x format
 // combination in the config. `play-feature` is not per-scene: it always
-// renders once per locale from the config's first scene (the app's hero
-// identity), regardless of --scene. `--background`/`--out`: see
+// renders once per locale, regardless of --scene. `--background`/`--out`: see
 // references/config-schema.md "CLI flags".
 
 import { existsSync, mkdirSync, readFileSync, unlinkSync, readdirSync, writeFileSync } from 'node:fs';

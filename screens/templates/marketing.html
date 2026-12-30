@@ -1,9 +1,9 @@
 <!doctype html>
 <!--
   marketing.html: App-Store-ready marketing render template for /screens
-  (plan's "Marketing" section, quality-upgrade spec "browser"/"browser-phone"
+  ("browser"/"browser-phone"
   layouts). Placeholders ({{WIDTH}}, {{HEIGHT}}, {{BACKGROUND}}, {{HEADLINE}},
-  {{DOMAIN}}, {{DESKTOP_SRC}}, {{FONT_FAMILY}}, {{FONT_FACE_CSS}},
+  {{DOMAIN}}, {{DESKTOP_SRC}}, {{TEXT_COLOR}}, {{HIGHLIGHT_COLOR}}, {{FONT_FAMILY}}, {{FONT_FACE_CSS}},
   {{LOGO_BLOCK}}, {{PHONE_BLOCK}}) are string-replaced by
   `render-marketing.mjs` (instantiated into `.screens/web/render-marketing.mjs`)
   before Playwright screenshots this file at the store's exact pixel size.
@@ -29,7 +29,7 @@
     font-family: {{FONT_FAMILY}}, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
 
-  /* Subtle grain (Background spec: "very subtle noise/grain via inline SVG
+  /* Subtle grain ("very subtle noise/grain via inline SVG
      filter"): a flat gradient reads as a cheap SaaS template at this size. */
   .grain { position: absolute; inset: 0; opacity: 0.05; pointer-events: none; mix-blend-mode: overlay; }
 
@@ -50,7 +50,7 @@
     text-align: center;
   }
 
-  /* Depth (Background spec, round 2): the token gradient alone reads as flat
+  /* Depth: the token gradient alone reads as flat
      black at this size, which swallows the dark toolbar's own shadow. A soft
      radial highlight behind the window lifts it off the stage without
      touching the brand gradient underneath. */
@@ -60,9 +60,9 @@
     pointer-events: none;
   }
 
-  /* Browser mockup: deliberately large and cropped off the bottom edge
-     (Layout A spec), positioned close below the headline so the product
-     dominates the frame. Light macOS toolbar (round 2): a dark toolbar on
+  /* Browser mockup: deliberately large and cropped off the bottom edge,
+     positioned close below the headline so the product
+     dominates the frame. Light macOS toolbar: a dark toolbar on
      the dark brand gradient merged into the background, so the window no
      longer read as a bright, tappable object. */
   .browser-window {

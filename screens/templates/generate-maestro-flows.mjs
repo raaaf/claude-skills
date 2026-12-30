@@ -5,7 +5,7 @@
 // scaffold, alongside `.screens/android/maestro-flow.yaml` (also copied
 // verbatim from `screens/templates/maestro-flow.yaml`). Reads
 // `.screens/config.json` and `.screens/manifest.json` from `process.cwd()`
-// at generation time (repo CLAUDE.md "Reviewer": manifest read at runtime,
+// at generation time (manifest read at runtime,
 // never hard-coded), so the same file works unmodified for every
 // Android/Capacitor pilot.
 //
@@ -149,7 +149,7 @@ for (const entry of manifest.entries || []) {
       // resolved an implicit VIEW intent to Chrome instead of the app,
       // since the app's App Link intent-filter only verifies the
       // production host, never the isolated backend host `server.url`
-      // points at (live STOP 2026-09-24). Falls back to the shared
+      // points at. Falls back to the shared
       // steps[] tap vocabulary only when no `reach` URL exists.
       const reachSteps = entry.reach
         ? '# navigated externally via `screens.mjs android-navigate` before this flow runs'
@@ -173,7 +173,6 @@ for (const entry of manifest.entries || []) {
         .replaceAll('{{LOGIN_STEPS}}', clearState ? loginStepsFor(role) : '# already logged in (clearState: false, see {{CLEAR_STATE}})')
         .replaceAll('{{REACH_STEPS}}', reachSteps)
         .replaceAll('{{ERROR_FILL_STEPS}}', errorSteps)
-        .replaceAll('{{MASK_STEPS}}', '') // see platform-maestro.md "Known limits"
         // `ready_text` (config-schema.md) is the canonical field for this
         // Maestro flow's `text:` assertion, added alongside the web driver's
         // CSS-selector `ready`; `entry.ready` is kept as a fallback so a

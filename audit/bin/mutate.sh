@@ -286,7 +286,7 @@ while IFS=$'\t' read -r f hint; do
   fi
   if [ -z "$RUNNER" ]; then LAST_REASON=no-runner; continue; fi
 
-  # Test files: oracle files plus tests/ files that mention the class. An empty filter would run the
+  # An empty filter would run the
   # whole suite, so an empty list skips the file.
   # Primary set: oracle files plus tests/ files named after the class (MoneyTest.php for Money). Only
   # when it is empty, fall back to files that merely mention the class, Unit first, capped: DB-backed

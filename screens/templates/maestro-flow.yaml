@@ -4,8 +4,7 @@
 # `.screens/.maestro-generated/` -- never used unmodified, never committed
 # (same "generated at runtime" relationship the web driver has to
 # capture.spec.ts: the manifest is read by the GENERATOR, not by this file,
-# so this template never hard-codes any project's views, repo CLAUDE.md
-# "Reviewer" note).
+# so this template never hard-codes any project's views).
 #
 # {{PLACEHOLDER}} tokens are replaced with real values by the generator.
 # Comments describe what each block does; the generator drops a block
@@ -20,8 +19,8 @@ appId: {{APP_ID}}
 # `clearState: true` on every flow forced a full relogin per entry, and
 # `openLink` itself resolves an implicit VIEW intent that Android routes to
 # Chrome (the app's own App Link intent-filter only verifies the production
-# host, never the isolated backend host `server.url` is pointed at, live
-# STOP 2026-09-24). Navigation for an entry with a `reach` URL now happens
+# host, never the isolated backend host `server.url` is pointed at).
+# Navigation for an entry with a `reach` URL now happens
 # BEFORE this flow even starts: the driver sends an explicit-component
 # intent via `screens.mjs android-navigate` (platform-maestro.md
 # "Explicit-intent navigation"), so `launchApp` here only brings the
@@ -32,8 +31,7 @@ appId: {{APP_ID}}
 # Login (state != "guest", first entry of the role only -- see
 # `{{CLEAR_STATE}}` above; a later entry of the same role reuses the still-
 # logged-in session instead of re-submitting the form): reuses the SAME web
-# login form the Capacitor webview renders (plan step 9 context: "it wraps
-# the Laravel web UI: reuse the web routes"), matched by the Laravel
+# login form the Capacitor webview renders, matched by the Laravel
 # Breeze/Jetstream default input ids -- the same selectors capture.spec.ts's
 # loginAs() targets via CSS, expressed here as Maestro webview element ids
 # (verify against the real rendered login form during scaffold; a project
@@ -53,13 +51,10 @@ appId: {{APP_ID}}
 {{ERROR_FILL_STEPS}}
 
 # mask[] has no Maestro equivalent selector-hide mechanism for a webview
-# element the way Playwright's `el.style.visibility = 'hidden'` does; the
-# generator instead emits a `runScript` only when the webview exposes a
-# `window.screensApplyMask` hook (see platform-maestro.md "Known limits"),
-# otherwise this block is empty and the entry's masked regions stay live in
-# the capture -- the same "no mask[] equivalent" limitation the Apple
-# driver already documents for native views.
-{{MASK_STEPS}}
+# element the way Playwright's `el.style.visibility = 'hidden'` does, so
+# the entry's masked regions stay live in the capture -- the same "no mask[]
+# equivalent" limitation the Apple driver already documents for native views
+# (see platform-maestro.md "Known limits").
 
 # Settle before the shot: no global animation-disable exists for a webview
 # the way Playwright's injected CSS does, so a fixed wait after the last

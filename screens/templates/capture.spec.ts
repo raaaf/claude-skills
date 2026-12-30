@@ -1,8 +1,8 @@
 // capture.spec.ts: generic Playwright driver for /screens (screens/references/platform-web.md).
 //
 // Copied verbatim into `<project>/.screens/web/capture.spec.ts` by the Phase 2 scaffold executor
-// (repo CLAUDE.md "Reviewer: every generated driver must read the manifest at runtime instead of
-// hard-coding entries" -- this file never hard-codes a project's views). Reads
+// (every generated driver must read the manifest at runtime instead of
+// hard-coding entries: this file never hard-codes a project's views). Reads
 // `.screens/config.json` and `.screens/manifest.json` from `process.cwd()` at test-collection time,
 // so the same file works unmodified for every Laravel/web pilot.
 //
@@ -71,7 +71,7 @@ if (marketingEntryIds.size && sourceScale > 1) mkdirSync(MARKETING_SRC_DIR, { re
 
 // Fixed clock (topf-secret's `-ScreensFixedDate` convention, web equivalent) plus disabled
 // animations/transitions and a localhost-only route allowlist make an identical render produce
-// identical PNG bytes (plan's Approach: no pixel decoder needed).
+// identical PNG bytes (no pixel decoder needed).
 const FIXED_TIME = '2026-05-12T09:41:00+02:00';
 const DISABLE_ANIMATIONS_CSS = '*, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition-duration: 0s !important; }';
 
@@ -80,8 +80,7 @@ function parseViewport(spec) {
   return { width, height };
 }
 
-// Capture efficiency (plan section, revised 2026-09-24 after the user
-// reported earlier runs overloading the machine): a `setViewportSize` or a
+// Capture efficiency: a `setViewportSize` or a
 // class/cookie theme toggle is a client-side change, not a navigation, so
 // two animation frames is enough settle time instead of a full page load.
 async function waitTwoRaf(page) {
@@ -147,9 +146,7 @@ async function submitScopedForm(page, lastFieldSelector = 'input[name=password]'
 }
 
 // State axis "error": fills entry.error_fill ({selector, value} pairs,
-// manifest-driven so this stays generic per repo CLAUDE.md "every
-// generated driver must read the manifest at runtime instead of
-// hard-coding entries") and submits by pressing Enter in the LAST listed
+// manifest-driven so this stays generic) and submits by pressing Enter in the LAST listed
 // field, so the page renders its own server-side validation error state
 // instead of a synthetic one.
 async function submitErrorState(page, entry) {
@@ -168,7 +165,7 @@ async function submitErrorState(page, entry) {
 // Maestro/Android driver (which matches by visible text) uses `ready_text`
 // instead of hand-writing a `[data-testid=...]` the app may not even carry.
 // Both may be set; both are waited for. `.filter({ visible: true })` before
-// `.first()` (live STOP, events pilot): a name repeated in a hidden
+// `.first()`: a name repeated in a hidden
 // duplicate -- e.g. a mobile-nav/sidebar copy of the same user/menu text --
 // otherwise lets `.first()` lock onto the DOM-order-first match regardless
 // of visibility, which then never becomes visible and times out forever;
@@ -219,8 +216,7 @@ test.afterAll(async ({ browser }) => {
   }
 });
 
-// Capture efficiency (plan section, revised 2026-09-24 after the user
-// reported earlier runs overloading the machine): one navigation per
+// Capture efficiency: one navigation per
 // (entry, state, role) instead of one per (entry, state, role, viewport,
 // theme). All device-class x theme shots are taken inside that same page by
 // switching viewport (setViewportSize) and theme (emulateMedia + the
@@ -300,7 +296,7 @@ for (const entry of manifest.entries || []) {
           // renders in the browser's default language instead.
           locale: localeTag(locale),
         });
-        // External hosts blocked (plan's "Dynamic content" edge case): allowlist
+        // External hosts blocked: allowlist
         // localhost/127.0.0.1 only, abort everything else.
         await context.route('**/*', (route) => {
           const url = new URL(route.request().url());

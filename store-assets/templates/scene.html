@@ -50,7 +50,7 @@
                                percent of the canvas)
     deviceSpec (frameless, ipad): {frameless, widthPct, cornerRadiusPct, shadow}; only
                                screenSrc + cropTopPx are used, no bezel/status bar, always single
-    screenSrc/cropTopPx/topColor/statusBarTheme/bezelSrc/statusBarSrc/maskSrc
+    screenSrc/cropTopPx/topColor/nativeStatusBar/bezelSrc/statusBarSrc/maskSrc
                                layout=single: this phone's resolved asset paths + sampled state
     front / back              layout=combo: JSON blobs with the same 7 fields per phone
 -->
@@ -148,9 +148,6 @@
         gap: calc(var(--w) * 0.015);
         margin-top: calc(var(--w) * 0.03);
       }
-      /* events' own atoms.status-badge :on-image variant (rounded-full,
-         border-white/30, bg-white/20, text-xs font-medium, backdrop-blur-sm),
-         scaled x3.17 for App-Store-screenshot resolution. */
       /* Tinted from the scene foreground (inherited), so the pill stays
          visible on light backgrounds too; white foreground keeps the
          original white/20 + white/30 look. */
@@ -224,7 +221,7 @@
       body.landscape #logo {
         margin: calc(var(--h) * 0.08) 0 0 6%;
         /* Percent height would resolve against #hd's own height, which is
-           auto in landscape (unlike the portrait 28% text zone) and so
+           auto in landscape (unlike the portrait text zone) and so
            never resolves -- sized off --h directly instead. */
         height: calc(var(--h) * 0.06);
       }
@@ -515,9 +512,6 @@
         const ROTATE_BACK = geo.rotate_back ?? 5;
         const OFFSET_X = geo.offset_x ?? 0.5; // back's left, past front's left, in device widths
         const OFFSET_Y = geo.offset_y ?? 0.05; // back's top, past front's top, in device heights
-        // Round 8: dropped the full-visibility bottom constraint (the pair
-        // may now run off the canvas bottom like a single-device scene),
-        // widened the side margin, sized as large as that margin allows.
         const marginX = width * ((geo.margin_pct ?? 5) / 100); // negative = pair runs off both sides
         const zoneTop = height * ((geo.zone_top_pct ?? 36) / 100);
 

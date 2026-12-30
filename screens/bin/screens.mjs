@@ -4,13 +4,14 @@
 //
 // Node >=20, built-ins only (no npm, no package.json in this repo).
 //
-// Subcommands: plan, up, down, promote, marketing, index, trust, affected,
+// Subcommands: plan, up, down, android-navigate, macos-export, promote,
+// marketing, index, trust, migrate-layout, migrate-output,
 // refresh (unattended iOS recapture; JSON line + exit code, see cmdRefresh).
 // Each subcommand emits `KEY=value` lines and, from the second-to-last
 // point on, one final `SCREENS_RESULT=OK|SKIP (reason)|FAIL (reason)`-style
 // result line per the audit/bin output contract: environment gaps are SKIP, safety guard failures are FAIL, both
 // exit 0 so the calling skill can branch on the text instead of the exit
-// code. Every function below is exported so screens.test.mjs can call it
+// code. Functions are exported where screens.test.mjs calls them
 // directly (in particular the Laravel/Bun DB guards, which take an
 // injectable command runner instead of always spawning `php`/real
 // commands, per the plan's testability requirement).
@@ -446,8 +447,7 @@ function findNewestIosRuntimeId(runtimesJson) {
 
 // `xcrun simctl list devices -j` -> udid of a device with the given name
 // (any runtime bucket), or null when no such device exists yet (reuse
-// check, plan "Dedicated devices": "reused across runs, never the user's
-// currently booted device").
+// check: "reused across runs, never the user's currently booted device").
 function findSimulatorUdidByName(devicesJson, name) {
   let parsed;
   try {
@@ -462,7 +462,7 @@ function findSimulatorUdidByName(devicesJson, name) {
 }
 
 // `simctl status_bar ... override` argument composition (topf-secret's own
-// fixed 9:41 convention, plan step 8): pure so the composed command is
+// fixed 9:41 convention): pure so the composed command is
 // testable without spawning `xcrun`.
 function statusBarOverrideArgs(udid) {
   return [
@@ -476,11 +476,6 @@ function appearanceArgs(udid, theme) {
   return ['simctl', 'ui', udid, 'appearance', theme];
 }
 
-// Finds-or-creates the dedicated simulator, boots it headless (never `open
-// -a Simulator`, STOP condition: "xcrun simctl boot opens a visible
-// window"), and applies the fixed status bar. Appearance (light/dark) is
-// NOT set here: it is a per-theme, per-xcodebuild-invocation step the
-// driver runs before each themed test pass (`screens/references/platform-apple.md`).
 // True when `simctl list devices -j` reports the device as Booted.
 function isSimulatorBooted(devicesJson, udid) {
   try {
@@ -498,6 +493,11 @@ function simBootedMarkerPath(root) {
   return join(root, '.screens/.run', 'ios.booted');
 }
 
+// Finds-or-creates the dedicated simulator, boots it headless (never `open
+// -a Simulator`, STOP condition: "xcrun simctl boot opens a visible
+// window"), and applies the fixed status bar. Appearance (light/dark) is
+// NOT set here: it is a per-theme, per-xcodebuild-invocation step the
+// driver runs before each themed test pass (`screens/references/platform-apple.md`).
 function iosDeviceSetup(root, config, runner = defaultRunner) {
   const diskSkip = diskGuardSkip(root, runner);
   if (diskSkip) return diskSkip;
@@ -552,7 +552,7 @@ function macosDeviceSetup(root, runner = defaultRunner) {
 // driver got a PNG there.
 // ---------------------------------------------------------------------
 
-// Pure command composition (plan step 1 testability: "Tests (node, runner
+// Pure command composition (testability: "Tests (node, runner
 // injected): export command composition"); the actual spawn happens in
 // `cmdMacosExport` via the injected runner. `--filter "*.png"` skips the
 // UI-hierarchy/debug-description/video attachments XCUITest itself
@@ -684,7 +684,7 @@ function androidToolPaths(sdkRoot) {
   };
 }
 
-// Preflight (plan step 9: "preflight checks maestro, java, emulator, adb
+// Preflight ("preflight checks maestro, java, emulator, adb
 // and reports SKIP with the install command when missing"). Pure over a
 // presence map so the check order is directly testable without touching
 // the filesystem; `probeAndroidTools` below does the real existsSync/
@@ -802,14 +802,6 @@ function androidDemoModeArgs(serial) {
   ];
 }
 
-// Theme (plan step 1: "theme via adb shell cmd uimode night yes|no"). Not
-// applied by `androidDeviceSetup`/`up` (same reasoning as `appearanceArgs`
-// above: it's a per-themed-pass switch the driver applies before each run,
-// see `platform-maestro.md`), exported for that use.
-function androidThemeArgs(serial, theme) {
-  return ['-s', serial, 'shell', 'cmd', 'uimode', 'night', theme === 'dark' ? 'yes' : 'no'];
-}
-
 // Explicit-component intent (plan step 9, live 2026-09-24 against the events
 // pilot): Maestro's `openLink` resolves an IMPLICIT VIEW intent, which
 // Android routes to Chrome because the app's own App Link intent-filter only
@@ -845,7 +837,7 @@ function androidDeepLinkUrl(deepLinkHost, reach) {
 }
 
 // `adb shell getprop sys.boot_completed` polling, the Android equivalent of
-// `waitForHealth` above (same 90s budget as the web health check and the
+// `waitForHealth` below (same 90s budget as the web health check and the
 // STOP-condition-adjacent iOS boot, though iOS's `simctl boot` call itself
 // blocks until booted and needs no polling).
 function waitForAndroidBoot(adbPath, serial, timeoutSec, runner = defaultRunner) {
@@ -1051,8 +1043,7 @@ function waitForHealth(url, timeoutSec) {
   return false;
 }
 
-// Server-side fixed clock (revised 2026-09-24 after stage (b) STOP 2:
-// dashboard aggregates read real `now()` server-side; the Playwright clock
+// Server-side fixed clock (dashboard aggregates read real `now()` server-side; the Playwright clock
 // only fakes the browser). `php --ini`'s "Scan for additional .ini files
 // in:" line is either a real directory or the literal string "(none)" when
 // no scan dir is configured; PHP_INI_SCAN_DIR is colon-joined (macOS/Linux)
@@ -1158,8 +1149,8 @@ function pidFilePath(root, platform) {
 // on android", not just navigation (live: 9 hits across App/SystemBars/
 // PushNotifications/Keyboard/Preferences after the very first such
 // redirect, `APP_URL` still resolving to the project's own dev host).
-// `config.android.depends_on === 'web'` is the same declared relationship
-// `androidDeviceSetup`'s own doc already describes; `APP_URL` is set to the
+// `config.android.depends_on === 'web'` declares that relationship;
+// `APP_URL` is set to the
 // emulator-reachable host so every redirect stays on the origin the bridge
 // was injected into. Never overrides an explicit `config.web.env.APP_URL`
 // (a project's own choice always wins).
@@ -1474,7 +1465,7 @@ function cmdUp(args, root = process.cwd(), runner = defaultRunner) {
   return lines;
 }
 
-// Process-tree fallback (plan step 9, live 2026-09-24 STOP: a `php artisan
+// Process-tree fallback (live 2026-09-24: a `php artisan
 // serve --port=<port>` worker child, spawned via `PHP_CLI_SERVER_WORKERS`
 // (`laravelPerfEnv`), survived the pidfile's own `-pid` process-group kill
 // below on a real run against the events pilot). Kills any process still
@@ -1777,7 +1768,7 @@ function promoteFile(incomingPath, targetPath, prevHash, opts = {}) {
   return { changed: true, hash, tolerated: false, historized };
 }
 
-// Device-class folders (Output layout, revised 2026-09-24, user request:
+// Device-class folders (Output layout:
 // split by capture device). `config.axes.device_classes.<platform>` maps a
 // viewport spec to a class name (e.g. "1440x900" -> "desktop"); an
 // unconfigured viewport falls back to itself so the folder stays stable
@@ -1892,7 +1883,7 @@ function pruneEmptyDirs(dir) {
   }
 }
 
-// Retention (spec item 2): per-combo `history_keep` (default 5, oldest
+// Retention: per-combo `history_keep` (default 5, oldest
 // versions deleted first) for every combo `cmdPromote` touched this run,
 // then a whole-project `history_max_mb` size cap (default 1024, oldest RUN
 // folders deleted first, `currentRunId`'s folder never touched), then a
@@ -2019,9 +2010,7 @@ function cmdPromote(args, root = process.cwd()) {
       // capture filename minus the leading `<id>__` and the `.png`
       // extension (`state__role__viewport__theme[__locale]`), so a caller
       // that needs the tolerance-aware verdict for one exact combo -- not
-      // just "this entry, some combo" -- can parse it, e.g. /delegate's
-      // Phase 5 after-screenshot step deciding "unchanged" from this result
-      // instead of a raw sha256 compare.
+      // just "this entry, some combo" -- can parse it.
       const combo = rest.replace(/\.png$/, '');
       const forwardPath = relPath.split(sep).join('/');
       if (entry.known_nondeterministic) {
@@ -2079,13 +2068,10 @@ function cmdPromote(args, root = process.cwd()) {
 
   // Persisted for `index` (plan step 3, "Top: last run summary"): index.html
   // is a separate `screens.mjs index` invocation with no other way to see
-  // this run's tallies. `failed` stays 0 here -- a driver failure never
-  // reaches `promote` at all (Phase 5 skips straight to `down`), so the
-  // orchestrator's own report is the only place that count is known; index
-  // reads whatever the orchestrator wrote last, defaulting to 0.
+  // this run's tallies.
   state.last_run = {
     new: newCount, updated: changed, unchanged, removed: removed.length,
-    drift, failed: (state.last_run && state.last_run.failed) || 0,
+    drift,
     date: todayStr(),
     commit,
   };
@@ -2102,7 +2088,7 @@ function cmdPromote(args, root = process.cwd()) {
     platform: platform || null,
     counts: {
       new: newCount, changed, unchanged, tolerated, drift,
-      removed: removed.length, failed: (state.last_run && state.last_run.failed) || 0,
+      removed: removed.length,
     },
     changed: changedDetails,
     new: newDetails,
@@ -2507,7 +2493,7 @@ function cmdMarketing(_args, root = process.cwd(), renderer = defaultMarketingRe
         desktopSrc: source.desktopPath, mobileSrc: layout === 'browser-phone' ? source.mobilePath : null,
         fontFamily: font.family, regularFontPath: font.regularPath, boldFontPath: font.boldPath,
         logoPath, textColor: dark ? '#ffffff' : '#1d1d1f', logoInvert: dark,
-        // Depth (Background spec, round 2): a soft radial glow behind the
+        // Depth: a soft radial glow behind the
         // window so the stage isn't a flat fill; polarity follows the same
         // dark/light contrast flip as textColor/logoInvert above.
         highlightColor: dark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.04)',
@@ -2554,7 +2540,7 @@ function cmdMarketing(_args, root = process.cwd(), renderer = defaultMarketingRe
 }
 
 // ---------------------------------------------------------------------
-// index: filterable screenshots/index.html (plan's "index.html", stage c)
+// index: filterable <output>/index.html
 // ---------------------------------------------------------------------
 
 // Reverse of `buildScreenshotPath`'s filename half: promoted catalog
@@ -2566,7 +2552,7 @@ function parsePromotedFilename(filename) {
   return { state, role, theme, locale };
 }
 
-// Flattens `state.entries[*].pngs` (full paths relative to `screenshots/`,
+// Flattens `state.entries[*].pngs` (full paths relative to the output root,
 // see `entryPngsExist`'s doc comment) into one item per PNG, joined back to
 // its manifest entry for `platform`/`area`/`view`. A PNG whose relPath no
 // longer parses to 4 path segments (pre-migration legacy layout) is skipped
@@ -2585,7 +2571,7 @@ function buildIndexItems(manifest, state) {
       items.push({
         id: entry.id, platform, deviceClass, area, view,
         state: parts.state, role: parts.role, theme: parts.theme, locale: parts.locale || '',
-        path: relPath.split(sep).join('/'), // relative to screenshots/, forward slashes for the browser
+        path: relPath.split(sep).join('/'), // relative to the output root, forward slashes for the browser
       });
     }
   }
@@ -2838,37 +2824,6 @@ function cmdTrust(args, root = process.cwd()) {
 }
 
 // ---------------------------------------------------------------------
-// affected: catalog ids touched by a set of files (no caller since
-// /delegate dropped screenshots on 2026-09-28)
-// ---------------------------------------------------------------------
-
-function affectedIds(manifest, config, files) {
-  const globalSources = config.global_sources || [];
-  const ids = new Set();
-  for (const entry of manifest.entries || []) {
-    const sources = entry.sources || [];
-    for (const f of files) {
-      if (sources.some((g) => matchesGlob(f, g)) || globalSources.some((g) => matchesGlob(f, g))) {
-        ids.add(entry.id);
-      }
-    }
-  }
-  return [...ids].sort();
-}
-
-function cmdAffected(args, root = process.cwd()) {
-  const lines = [];
-  const filesIdx = args.indexOf('--files');
-  const files = filesIdx >= 0 ? args.slice(filesIdx + 1) : [];
-  const manifest = readJson(join(root, '.screens/manifest.json'), { entries: [] });
-  const config = readJson(join(root, '.screens/config.json'), {});
-  const ids = affectedIds(manifest, config, files);
-  for (const id of ids) lines.push(`AFFECTED_ID ${id}`);
-  lines.push(`AFFECTED_RESULT=OK count=${ids.length}`);
-  return lines;
-}
-
-// ---------------------------------------------------------------------
 // refresh: unattended recapture of the known entries (iOS only)
 // ---------------------------------------------------------------------
 
@@ -3114,7 +3069,6 @@ function main(argv) {
     marketing: cmdMarketing,
     index: cmdIndex,
     trust: cmdTrust,
-    affected: cmdAffected,
   };
   const handler = handlers[cmd];
   if (!handler) {
@@ -3139,19 +3093,11 @@ if (isMain) {
 }
 
 export {
-  matchesGlob,
-  listRepoFiles,
-  resolveGlobs,
   computeFingerprint,
   expandProjectRoot,
   expandHome,
-  findScreensRoots,
-  projectFamilyDir,
   deriveProjectSlug,
   resolveScreensOutputRoot,
-  ensureProjectConfigured,
-  entryPngsExist,
-  listDirFiles,
   planEntries,
   cmdPlan,
   checkLock,
@@ -3175,19 +3121,15 @@ export {
   androidToolPaths,
   resolveAvdmanagerPath,
   androidToolsPreflight,
-  probeAndroidTools,
   avdExists,
   findInstalledSystemImages,
   androidAvdCreateShellCmd,
   androidDemoModeArgs,
-  androidThemeArgs,
   androidExplicitIntentArgs,
   androidDeepLinkUrl,
   waitForAndroidBoot,
   androidDeviceSetup,
-  deviceSetupHook,
   laravelDbGuard,
-  bunDbGuard,
   composePhpIniScanDir,
   phpFixedClockEnv,
   laravelPerfEnv,
@@ -3205,10 +3147,7 @@ export {
   killPortListeners,
   cmdDown,
   cmdAndroidNavigate,
-  commandOnPath,
   readPngDimensions,
-  defaultCompareRunner,
-  parseAeCount,
   promoteFile,
   readBoxes,
   deviceClassFor,
@@ -3216,17 +3155,12 @@ export {
   buildScreenshotPath,
   moveRemovedEntries,
   runIdFor,
-  historyRunIds,
   historyVersionsFor,
-  dirSizeBytes,
-  pruneEmptyDirs,
   enforceHistoryRetention,
-  appendRunLog,
   readRunsJsonl,
   cmdPromote,
   cmdMigrateLayout,
   marketingTargetDir,
-  marketingNeedsRender,
   resolveMarketingBackground,
   resolveMarketingGradient,
   darkenHex,
@@ -3236,8 +3170,6 @@ export {
   resolveMarketingLogo,
   findMarketingSourceSet,
   resolveEntrySources,
-  findMarketingSourcePng,
-  defaultMarketingRenderer,
   cmdMarketing,
   parsePromotedFilename,
   buildIndexItems,
@@ -3255,8 +3187,6 @@ export {
   makeAbortHandler,
   defaultDriver,
   iosDriverCommand,
-  affectedIds,
-  cmdAffected,
   readJson,
   writeJson,
 };

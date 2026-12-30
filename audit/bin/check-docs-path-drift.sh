@@ -36,9 +36,7 @@ fi
 # docs/. Archives are excluded on purpose: a plan from May or an ADR naming a
 # file that was deleted in July is a correct historical record, not drift, and
 # including them buried the real hits under old plans on the first smoke test.
-DOCS=$( { find . -maxdepth 1 -name '*.md' 2>/dev/null || true; find docs -maxdepth 1 -name '*.md' 2>/dev/null || true; } \
-  | grep -vE '/(plans?|adrs?|decisions|archive|changelog)/' || true)
-DOCS=$(printf '%s\n' "$DOCS" | grep -v '^$' || true)
+DOCS=$( { find . -maxdepth 1 -name '*.md' 2>/dev/null || true; find docs -maxdepth 1 -name '*.md' 2>/dev/null || true; } )
 if [ -z "$DOCS" ]; then
   echo "DOCSPATH_RESULT=SKIP"
   exit 0

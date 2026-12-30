@@ -2,9 +2,7 @@
 
 use Carbon\Carbon;
 
-// fixed-clock.php: server-side fixed clock for /screens (repo CLAUDE.md
-// "Isolation and lifecycle", "Server-side fixed clock", added after stage
-// (b) STOP 2: a dashboard's server-side `now()` aggregates drifted between
+// fixed-clock.php: server-side fixed clock for /screens (a dashboard's server-side `now()` aggregates drifted between
 // two capture runs because the Playwright clock only fakes the browser).
 //
 // Instantiated verbatim into `<project>/.screens/web/fixed-clock.php` by

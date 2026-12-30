@@ -41,10 +41,7 @@ source "$SCRIPT_DIR/lib-git-base.sh"
 
 # collect_changed_files() (committed-since-base + working tree + untracked,
 # see lib-git-base.sh) is the same changed-file set every other audit script
-# uses. A hand-rolled reimplementation here previously drifted from it (it
-# unioned two separate `git diff` calls instead of the shared helper's
-# `git diff --name-only HEAD`), so a file could count as changed for the rest
-# of the pipeline but not for this check, or vice versa.
+# uses.
 FILES=$(collect_changed_files | grep -E '\.swift$' || true)
 [ -n "$FILES" ] || { echo "SWIFTDEPR_RESULT=SKIP"; exit 0; }
 

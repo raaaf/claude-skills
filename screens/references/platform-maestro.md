@@ -66,8 +66,8 @@ order:
 block needs its own `up` already run and healthy before the android platform loop starts (Phase 5's
 per-platform order, `SKILL.md`).
 
-**Theme (light/dark) is not set by `up`.** `androidThemeArgs(serial, theme)` (`adb shell cmd uimode
-night yes|no`) is a per-themed-pass switch the driver applies before each themed `maestro test` run,
+**Theme (light/dark) is not set by `up`.** `adb shell cmd uimode
+night yes|no` is a per-themed-pass switch the driver applies before each themed `maestro test` run,
 same reasoning as the Apple driver's `simctl ui appearance` staying out of `up`.
 
 `down --platform android`: `adb -s <serial> emu kill` (graceful shutdown, re-derives the serial from
@@ -277,10 +277,8 @@ being redirected under `.screens/.build/android` the way the Apple driver's deri
   absolute-URL client-side redirect** -- re-verify against a project without that redirect (or once
   the app's PWA/service-worker startup logic is confirmed not to fire on the isolated origin) before
   relying on this for a live capture run.
-- **No `mask[]` equivalent inside a webview.** Maestro's `runScript` can call into a webview-exposed
-  JS hook when the app defines one (`window.screensApplyMask`), but the generator emits nothing when
-  no such hook exists (documented, not silently attempted) -- same "no mask equivalent" limitation
-  class the Apple driver already carries for native views.
+- **No `mask[]` equivalent inside a webview.** The entry's masked regions stay live in the capture,
+  the same "no mask equivalent" limitation class the Apple driver already carries for native views.
 - **Gradle build output is not redirectable without a `build.gradle` edit.** Unlike Xcode's
   `-derivedDataPath`, there is no CLI flag that moves `android/app/build/` elsewhere; `down` deletes
   `config.android.build_dirs` instead of the Apple driver's redirect-then-delete pattern (Disk guard,

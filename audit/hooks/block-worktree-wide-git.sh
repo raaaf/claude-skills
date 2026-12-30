@@ -163,8 +163,7 @@ cmd=$(printf '%s' "$cmd" | sed -E 's/(\$\(|`)[[:space:]]*which[[:space:]]+git[[:
 # becomes the START of a new segment, matched via the `^` alternative in
 # GIT_ANCHOR instead of the `\(` alternative. GIT_ANCHOR itself keeps `\(`
 # and the backtick unchanged (shared, byte-identical with
-# block-unsafe-push.sh) -- that guard does not split segments and still
-# needs them as in-string anchors.
+# block-unsafe-push.sh).
 #
 # `-exec`/`-execdir` (find's action flags) are also a real command
 # position: `find . -name x -exec git checkout -- {} \;` hands the
