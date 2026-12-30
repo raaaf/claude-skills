@@ -337,8 +337,8 @@ It prints exactly one JSON line `{project, platform, refreshed, changed, reason}
 `no_project` (`--project` has no `.screens/config.json`), `up_failed` (`up` failed for another
 reason, the driver never ran), `driver_failed` (also: the driver passed but captured no PNG),
 `internal_error` (unexpected exception), `timeout` (wall clock, checked before every driver pass;
-kills the driver's whole process group), `port_in_use` (web: something already listens on
-`web.port`), `platform_unsupported` (any platform except `ios` and `web`). On web a failed
+kills the driver's whole process group), `port_in_use` (something already listens on
+`web.port` or `ios.port`), `platform_unsupported` (any platform except `ios` and `web`). On web a failed
 Playwright test is `driver_failed` and nothing is promoted. SIGTERM/SIGINT while the driver runs kill its process group, run the `down` sweep and
 exit non-zero. Only entries of the requested platform count as stale. The project root may be a subfolder of the git root
 (`ios/`): `--project` points at the folder that holds `.screens/`.

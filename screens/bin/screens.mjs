@@ -2942,14 +2942,21 @@ function webDriverCommand({ workers, entryIds }) {
     '-n', '10', 'npx', '--no-install', 'playwright', 'test', '.screens/web/capture.spec.ts',
     '--config', '.screens/web/playwright.config.ts',
     `--workers=${workers}`,
+    '--retries=1', // one lazy section that times out must not discard the whole run
     '--grep', `(?:^|\\s)(${ids})\\s`,
   ];
   return { cmd: 'nice', args, env: {} };
 }
 
-function isPortInUse(port) {
+// Both loopback addresses: a dev server on `localhost` may listen on ::1 only.
+async function isPortInUse(port) {
+  const probes = await Promise.all(['127.0.0.1', '::1'].map((host) => isListening(port, host)));
+  return probes.some(Boolean);
+}
+
+function isListening(port, host) {
   return new Promise((resolveProbe) => {
-    const socket = createConnection({ port, host: '127.0.0.1' });
+    const socket = createConnection({ port, host });
     socket.once('connect', () => {
       socket.destroy();
       resolveProbe(true);
@@ -2960,8 +2967,8 @@ function isPortInUse(port) {
 
 // Result of a refresh: `{result, exitCode}`. `result` is the one JSON line
 // `main` prints. `deps.runner` (sync, used by up/down), `deps.driver`
-// (async, the xcodebuild/Playwright spawn) and `deps.portInUse` (async, web
-// only) are injectable.
+// (async, the xcodebuild/Playwright spawn) and `deps.portInUse` (async)
+// are injectable.
 async function cmdRefresh(args, root = process.cwd(), deps = {}) {
   const runner = deps.runner || defaultRunner;
   const driver = deps.driver || defaultDriver;
@@ -3012,8 +3019,10 @@ async function cmdRefresh(args, root = process.cwd(), deps = {}) {
   }
 
   // `artisan serve` silently moves to the next port, and the health check
-  // would then hit the foreign server.
-  if (platform === 'web' && config.web && config.web.port && (await portInUse(config.web.port))) {
+  // would then hit the foreign server. An iOS app with a local backend would
+  // likewise be captured with the data of the owner's running dev backend.
+  const port = config[platform] && config[platform].port;
+  if (port && (await portInUse(port))) {
     return finish('port_in_use');
   }
 

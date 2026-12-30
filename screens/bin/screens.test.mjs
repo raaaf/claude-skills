@@ -2629,6 +2629,7 @@ test('refresh web: one Playwright pass over the planned ids with the workers of 
   assert.deepEqual(f.drivenWith[0].args, [
     '-n', '10', 'npx', '--no-install', 'playwright', 'test', '.screens/web/capture.spec.ts',
     '--config', '.screens/web/playwright.config.ts', `--workers=${playwrightWorkers(cpus().length)}`,
+    '--retries=1',
     '--grep', '(?:^|\\s)(home|a\\.b)\\s',
   ]);
   assert.ok(f.log.includes('sh -c nice -n 10 seed'), 'seeded despite a matching fingerprint');
@@ -2645,6 +2646,13 @@ test('refresh web: a taken port ends with port_in_use before up', async () => {
   assert.notEqual(exitCode, 0);
   assert.equal(f.drivenWith.length, 0);
   assert.ok(!f.log.includes('sh -c nice -n 10 seed'));
+});
+
+test('refresh ios: a backend already on ios.port ends with port_in_use, no up', async () => {
+  const f = refreshFixture({ ios: { ...REFRESH_IOS, port: 3001 } });
+  const { result } = await cmdRefresh(['--project', f.root], undefined, { ...f.deps, portInUse: async (port) => port === 3001 });
+  assert.equal(result.reason, 'port_in_use');
+  assert.equal(f.drivenWith.length, 0);
 });
 
 test('refresh web: a failed Playwright run promotes nothing, even with captures present', async () => {
