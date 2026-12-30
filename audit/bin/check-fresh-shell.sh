@@ -7,10 +7,7 @@
 # 1. FUNCTIONS. A block that calls an orch_* function from lib-orchestrator.sh must
 #    source the lib itself. Sourcing is recognised by the actual sourcing form,
 #    `. "$c"` / `source ` on a line that names lib-orchestrator.sh, NOT by the file
-#    name appearing anywhere in the block: the first version of this scan (an inline
-#    python one-off on 2026-09-16) accepted a comment that merely mentioned the lib
-#    and missed ship/SKILL.md's Phase 2 block, which two audit runs then reported as
-#    Critical.
+#    name appearing anywhere in the block.
 # 2. VARIABLES. A block that expands an uppercase variable it does not set itself is
 #    reading a value from an earlier block, which is empty in a fresh shell; three
 #    audit runs (8, 10, 11 of 2026-09-16) each found one by hand. Such a block must

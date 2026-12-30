@@ -1,8 +1,7 @@
 <!doctype html>
 <!--
-  index.html: filterable screenshot catalog for /screens (plan's "index.html
-  (design challenge)"). Single static file, embedded JSON + vanilla JS, no
-  server, no dependencies (repo CLAUDE.md "Stack": zero npm dependencies).
+  index.html: filterable screenshot catalog for /screens. Single static file, embedded JSON + vanilla JS, no
+  server, no dependencies.
 
   Instantiated by `screens.mjs index` (`cmdIndex`), which replaces the data
   placeholder in the script tag below with a JSON object and writes the
@@ -228,7 +227,6 @@
     '<span><strong>' + (run.unchanged || 0) + '</strong> unchanged</span>' +
     '<span><strong>' + (run.removed || 0) + '</strong> removed</span>' +
     '<span><strong>' + (run.drift || 0) + '</strong> drift</span>' +
-    '<span><strong>' + (run.failed || 0) + '</strong> failed</span>' +
     '<span>' + (run.date || '') + '</span>' +
     '<span><code>' + (run.commit || '') + '</code></span>';
 
@@ -240,7 +238,7 @@
     { key: 'locale', label: 'Locale' },
   ];
 
-  var active = {}; // axis -> Set of active values ("" means "all")
+  var active = {}; // axis -> Set of active values
   AXES.forEach(function (axis) { active[axis.key] = new Set(); });
 
   function valuesFor(key) {

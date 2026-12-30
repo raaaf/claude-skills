@@ -2,7 +2,7 @@
 # Pins lib-testrun.sh. Everything runs against a temp state dir and fake processes (sleep, bash loops);
 # nothing here reads or writes ~/.local/state/claude or ~/.cache/xcodebuild-slot, or kills a real process.
 # Part 1a: ticket store, admission (caps, global budget, stagger, FIFO, pressure, dead holders), nesting,
-# event log, TESTRUN_DISABLE. Further parts are appended below by the later steps.
+# event log, TESTRUN_DISABLE.
 # Usage: bash audit/bin/lib-testrun.test.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -421,13 +421,7 @@ check "TESTRUN_DISABLE turns the cache off" "miss" "$(TESTRUN_DISABLE=1 chit >/d
 fresh_state
 TOP="$TMP/some-worktree"; mkdir -p "$TOP"
 SLUG2=$(lib tr_slug "$TOP")
-check "a test database name gets the worktree slug" "zeit_testing_$SLUG2" "$(lib tr_db_name zeit_testing "$TOP")"
-check "an already suffixed name is not suffixed twice" "zeit_testing_$SLUG2" "$(lib tr_db_name "zeit_testing_$SLUG2" "$TOP")"
-check "a name that is not a test database aborts" "1" "$(lib tr_db_name zeit_production "$TOP" >/dev/null 2>&1; echo $?)"
-check "a production-like name never gets a suffix" "1" "$(lib tr_db_name events "$TOP" >/dev/null 2>&1; echo $?)"
-lib tr_db_register "zeit_testing_$SLUG2"; lib tr_db_register "zeit_testing_$SLUG2"; lib tr_db_register "other_testing_aaaaaaaa"
-check "registering is idempotent" "2" "$(grep -c . "$TESTRUN_STATE_DIR/test-dbs.list")"
-check "a name with odd characters is refused" "1" "$(lib tr_db_register 'a";drop' >/dev/null 2>&1; echo $?)"
+mkdir -p "$TESTRUN_STATE_DIR"; printf '%s\n' "zeit_testing_$SLUG2" "other_testing_aaaaaaaa" > "$TESTRUN_STATE_DIR/test-dbs.list"
 
 # cleanup drops only listed names and their paratest workers
 cat > "$TMP/fake-psql" <<'FEOF'
@@ -524,7 +518,6 @@ check "a deleted waiting ticket is recreated with the same id" "$FIRST waiting" 
 lib tr_release_pid "$H"; wait "$WAITPID"
 check "the recreated waiter is admitted" "0 $FIRST" "$(cat "$TMP/waiter")"
 
-# @@PARTS@@
 
 SKIPNOTE=""; [ "$SKIPPED" -eq 0 ] || SKIPNOTE=" ($SKIPPED skipped under load)"
 [ "$FAIL" -eq 0 ] && echo "LIB_TESTRUN_TEST=OK$SKIPNOTE" || { echo "LIB_TESTRUN_TEST=FAIL ($FAIL)"; exit 1; }

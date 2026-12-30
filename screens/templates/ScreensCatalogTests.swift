@@ -1,10 +1,9 @@
 import XCTest
 
-/// Screenshot catalog for /screens (stage d, iOS + macOS). Reads
+/// Screenshot catalog for /screens (iOS + macOS). Reads
 /// `.screens/manifest.json` at runtime and captures one PNG per
-/// (entry, state, role) instead of hard-coding entries (repo CLAUDE.md
-/// "Reviewer: every generated driver must read the manifest at runtime
-/// instead of hard-coding entries"). Instantiated verbatim into the
+/// (entry, state, role) instead of hard-coding entries.
+/// Instantiated verbatim into the
 /// project's UI test target by the Phase 2 scaffold
 /// (`screens/references/platform-apple.md`); never edited per project.
 ///
@@ -33,9 +32,7 @@ import XCTest
 ///                          `${PROJECT_ROOT}` placeholder in manifest/config
 ///                          string values (e.g. a fixture path in
 ///                          `launch_args`, config-schema.md); unset expands
-///                          to the empty string, so an unconfigured pilot
-///                          simply leaves the placeholder unresolved rather
-///                          than crashing
+///                          to the empty string
 ///
 /// Per-entry manifest overrides (optional, in addition to `seeds`/`steps`):
 ///   `launch_args`  full launch-argument override (replaces
@@ -51,7 +48,7 @@ final class ScreensCatalogTests: XCTestCase {
         continueAfterFailure = true
         #if !os(macOS)
         // iOS system alerts (camera/local network/contacts/...) render in springboard, outside
-        // the app under test; a monitor is the only way to observe and dismiss them there. Only
+        // the app under test. The monitor only
         // fires while an alert is actually on screen, so it is safe to register unconditionally.
         addUIInterruptionMonitor(withDescription: "System permission prompt") { [weak self] alert in
             guard let self else { return false }

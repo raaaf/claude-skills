@@ -29,8 +29,7 @@ cmd=$(echo "$input" | jq -r '.tool_input.command')
 # binary at runtime exactly like a bare `git` word does, but the
 # anchor/wrapper/binpath grammar below only recognizes `git` as literal
 # text, and the parens/backticks around the resolver call are ordinary
-# characters to this single-grep guard (it does not segment the command
-# the way block-worktree-wide-git.sh does), so `$(which git) push` sat
+# characters to this single-grep guard, so `$(which git) push` sat
 # between an unmatched `$(` and the anchor never found a `git` word
 # adjacent to `push` on the string's own terms. Substituting the whole
 # resolver expression for a literal `git` closes that gap. Only the exact
@@ -125,7 +124,7 @@ $words"
 # start of EVERY physical line, not just the start of the logical command.
 # A harmless multi-line commit message can in principle trip this the same
 # way it can trip block-worktree-wide-git.sh, though this guard only
-# hard-blocks `push`, so the practical exposure here is smaller. Squashing
+# gates `push`, so the practical exposure here is smaller. Squashing
 # newlines before matching (the only portable, bash 3.2 / BSD-grep-safe
 # alternative to -Pz) would blur real chain-operator boundaries and risks a
 # NEW under-block for backslash-continued multi-line `git ... push`

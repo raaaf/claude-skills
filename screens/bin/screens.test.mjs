@@ -1,5 +1,5 @@
-// screens.test.mjs: one test per branch named in the plan step 2 verify
-// criterion. Run with `node --test screens/bin/`.
+// screens.test.mjs: one test per branch.
+// Run with `node --test screens/bin/`.
 //
 // Each test constructs a throwaway fixture under a fresh mkdtemp() dir
 // (never the repo itself) and calls the exported functions directly, so
@@ -51,7 +51,6 @@ import {
   findInstalledSystemImages,
   androidAvdCreateShellCmd,
   androidDemoModeArgs,
-  androidThemeArgs,
   androidExplicitIntentArgs,
   androidDeepLinkUrl,
   waitForAndroidBoot,
@@ -111,7 +110,6 @@ import {
   regenerateTopIndex,
   cmdIndex,
   cmdMigrateOutput,
-  affectedIds,
   writeJson,
   readJson,
   generateDemoPassword,
@@ -391,7 +389,7 @@ test('promote: persists entry fingerprint so a later plan call with no source ch
   assert.ok(planLines.includes('PLAN_ENTRY entry unchanged'), planLines.join('\n'));
 });
 
-// --- promote: per-combination PROMOTE_ENTRY line (stage (f) follow-up 2) ---
+// --- promote: per-combination PROMOTE_ENTRY line ---
 
 test('promote: PROMOTE_ENTRY carries the combo and distinguishes unchanged from tolerated', () => {
   const root = fixture();
@@ -625,8 +623,8 @@ test('enforceHistoryRetention: size cap removes oldest run folders first, never 
     writeFile(root, join('screenshots/_history', runId, relPathA), bigBuf);
     writeFile(root, join('screenshots/_history', runId, relPathB), bigBuf);
   }
-  // 3 runs * 2 MiB each = 6 MiB total; cap at 3 MiB forces the two oldest
-  // run folders out (current run stays, even if it alone exceeds nothing).
+  // 3 runs * 2 MiB each = 6 MiB total; the 3 KiB cap forces the two oldest
+  // run folders out (current run stays).
   enforceHistoryRetention(outputRoot, { history_keep: 10, history_max_mb: 3 / 1024 }, runIds[runIds.length - 1], []);
 
   assert.ok(!existsSync(join(outputRoot, '_history', runIds[0])), 'oldest run folder removed');
@@ -787,7 +785,7 @@ test('playwrightWorkers: min(4, floor(cores/2))', () => {
   assert.equal(playwrightWorkers(1), 1);
 });
 
-// --- Apple device setup (stage d): simulator name derivation ----------------
+// --- Apple device setup: simulator name derivation ----------------
 
 test('simulatorNameForDevice: deterministic per repo hash + device class', () => {
   assert.equal(simulatorNameForDevice('abcd1234', 'iphone'), 'screens-abcd1234-iphone');
@@ -1307,7 +1305,7 @@ test('laravelDbGuard: flat-shape db:show output -> FAIL (real output nests under
   assert.match(guard.reason, /platform\.config/);
 });
 
-// --- pgsql guard (revised 2026-09-24: zeit/events are Postgres-only) -------
+// --- pgsql guard (zeit/events are Postgres-only) -------
 
 function pgDbShowOutput(driver, database) {
   return JSON.stringify({
@@ -1731,55 +1729,13 @@ test('cmdIndex: writes screenshots/index.html whose embedded JSON lists every PN
   assert.equal(data.last_run.commit, 'abc123');
 });
 
-// --- affected: path in one entry's sources -> only that id -----------------
-
-test('affected: a path matching one entry sources -> only that id', () => {
-  const manifest = {
-    entries: [
-      { id: 'a', sources: ['resources/views/a.blade.php'] },
-      { id: 'b', sources: ['resources/views/b.blade.php'] },
-    ],
-  };
-  const config = { global_sources: [] };
-  const ids = affectedIds(manifest, config, ['resources/views/a.blade.php']);
-  assert.deepEqual(ids, ['a']);
-});
-
-// --- affected: global_sources path -> all ids -------------------------------
-
-test('affected: a global_sources path -> all ids', () => {
-  const manifest = {
-    entries: [
-      { id: 'a', sources: ['resources/views/a.blade.php'] },
-      { id: 'b', sources: ['resources/views/b.blade.php'] },
-    ],
-  };
-  const config = { global_sources: ['composer.lock'] };
-  const ids = affectedIds(manifest, config, ['composer.lock']);
-  assert.deepEqual(ids, ['a', 'b']);
-});
-
-// --- affected: unrelated path -> none ---------------------------------------
-
-test('affected: an unrelated path -> no ids', () => {
-  const manifest = {
-    entries: [
-      { id: 'a', sources: ['resources/views/a.blade.php'] },
-      { id: 'b', sources: ['resources/views/b.blade.php'] },
-    ],
-  };
-  const config = { global_sources: ['composer.lock'] };
-  const ids = affectedIds(manifest, config, ['README.md']);
-  assert.deepEqual(ids, []);
-});
-
 // --- small local helper, mirrors the sha256 hashing promoteFile uses -----
 function require_sha256(content) {
   return createHash('sha256').update(content).digest('hex');
 }
 
 // =============================================================================
-// Android device setup (Maestro, stage e)
+// Android device setup (Maestro)
 // =============================================================================
 
 // --- AVD name derivation ------------------------------------------------
@@ -1899,11 +1855,6 @@ test('androidDemoModeArgs: sysui_demo_allowed first, then clock/battery/network/
   assert.ok(calls.some((c) => c.includes('notifications') && c.includes('false')));
 });
 
-test('androidThemeArgs: composes light/dark uimode night switch', () => {
-  assert.deepEqual(androidThemeArgs('emulator-5554', 'dark'), ['-s', 'emulator-5554', 'shell', 'cmd', 'uimode', 'night', 'yes']);
-  assert.deepEqual(androidThemeArgs('emulator-5554', 'light'), ['-s', 'emulator-5554', 'shell', 'cmd', 'uimode', 'night', 'no']);
-});
-
 test('androidExplicitIntentArgs: explicit component intent, never an implicit VIEW', () => {
   assert.deepEqual(
     androidExplicitIntentArgs('emulator-5554', 'de.rafaelalex.events', 'https://events.rafaelalex.de/e/x'),
@@ -1976,10 +1927,8 @@ test('androidDeviceSetup: no existing AVD -> creates one from the newest install
     let createCmd = null;
     const runner = (cmd, args) => {
       if (cmd === 'df') return { stdout: 'Filesystem 1G-blocks Used Available Capacity\n/dev/x 100 74 26 74%\n', status: 0 };
-      if (Array.isArray(args) && args[0] === 'list') return { stdout: '', status: 0 };
       if (cmd === 'sh') {
         createCmd = args[1];
-        return { stdout: '', status: 0 };
       }
       return { stdout: '', status: 0 };
     };
@@ -2050,7 +1999,6 @@ test('androidDeviceSetup: avdmanager only on PATH (brew-only cmdline-tools, no s
     const runner = (cmd, args) => {
       if (cmd === 'df') return { stdout: 'Filesystem 1G-blocks Used Available Capacity\n/dev/x 100 74 26 74%\n', status: 0 };
       invokedCommands.push(cmd);
-      if (Array.isArray(args) && args[0] === 'list') return { stdout: '', status: 0 };
       return { stdout: '', status: 0 };
     };
     const result = androidDeviceSetup(root, { android: {} }, runner, () => ALL_ANDROID_TOOLS, () => 'avdmanager');
@@ -2077,7 +2025,6 @@ test('androidDeviceSetup: no installed system image -> SKIP with the install com
   try {
     const runner = (cmd, args) => {
       if (cmd === 'df') return { stdout: 'Filesystem 1G-blocks Used Available Capacity\n/dev/x 100 74 26 74%\n', status: 0 };
-      if (Array.isArray(args) && args[0] === 'list') return { stdout: '', status: 0 };
       return { stdout: '', status: 0 };
     };
     const result = androidDeviceSetup(root, {}, runner, () => ALL_ANDROID_TOOLS);

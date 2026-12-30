@@ -2,9 +2,8 @@
 
 use Carbon\Carbon;
 
-// FixedClockDateTime.php: /screens server-side fixed clock for Faker (repo
-// CLAUDE.md "Isolation and lifecycle", added after stage (b) STOP 3:
-// TimeEntryFactory/ExpenditureFactory call Faker's dateTimeBetween(...,
+// FixedClockDateTime.php: /screens server-side fixed clock for Faker
+// (TimeEntryFactory/ExpenditureFactory call Faker's dateTimeBetween(...,
 // 'now'), which resolves via PHP's native strtotime(), not Carbon, so
 // Carbon::setTestNow() (fixed-clock.php) never reaches it and reseeding
 // at a different real minute produced different demo data every run).
@@ -23,9 +22,8 @@ use Carbon\Carbon;
 // later-registered provider shadows an earlier one's method of the same
 // name without editing fakerphp/faker's vendor source.
 //
-// Overrides only getMaxTimestamp/dateTimeBetween/dateTimeInInterval
-// (verified against the installed apps/zeit/app/vendor/fakerphp/faker/src/Faker/Provider/DateTime.php,
-// lines 16-26, 146-182): every other method that reads real wall-clock
+// Overrides only getMaxTimestamp/dateTimeBetween/dateTimeInInterval:
+// every other method that reads real wall-clock
 // time (dateTime, unixTime, dateTimeAD, iso8601, date, time, amPm,
 // dayOfMonth, dayOfWeek, month, monthName, year, dateTimeThisMonth/Year/
 // Decade/Century) delegates to these three through late static binding

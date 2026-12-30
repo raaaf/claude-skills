@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 #
 # Shared library: the orchestrator prologue every skill used to paste.
-# Sourced by the bash blocks in audit/, delegate/, ship/, plan-it/ and screens/ SKILL.md. Before
-# 2026-09-16 each of them carried its own copy of helper resolution, cwd hashing and the
-# in-progress marker, with variations; three audit runs named the drift as one condition, so it
-# is one file now.
+# Sourced by the bash blocks in audit/, delegate/, ship/, plan-it/ and screens/ SKILL.md.
 #
 # EVERY BASH BLOCK IS A FRESH SHELL. The Bash tool starts a new process per block, so a
 # function sourced in Phase 1 does not exist in Phase 4 (the pre-refactor SKILL.md files
@@ -21,9 +18,7 @@
 # difference is intentional, not drift. A block that only sets shell variables from a
 # previous block's output cannot exist: re-derive or re-read, never assume.
 #
-# VARIABLES DO NOT CROSS BLOCKS EITHER. Runs 8, 10 and 11 of 2026-09-16 each found one
-# (`TEST_COMMAND`, `AUDIT_DIMENSIONS`, `STRIPE_FILES`): set in one block, tested in a later one
-# where it was empty, and the test silently took the wrong branch. The mechanism since then is
+# VARIABLES DO NOT CROSS BLOCKS EITHER. The mechanism is
 # orch_state_save / orch_state_load: a block that produces a value a later block needs ends with
 # `orch_state_save NAME...`, and every block that reads a carried value calls `orch_state_load`
 # right after the source line. The state dir is cleared by orch_progress_claim (a new run starts
@@ -211,9 +206,7 @@ orch_tree_hash() { bash "$ORCH_LIB_DIR/tree-hash.sh"; }
 #
 # The coverage arguments are mandatory, and that is the point: the gate used to live only in
 # SKILL.md prose, so an orchestrator that misread its own run result could call this helper and
-# get a green marker anyway. On 2026-09-17 three runs of the former pipeline passed their arguments by pointer
-# instead of by value, 13 of 14 reviews came back `skipped`,
-# and the marker was written over a diff nobody had examined. Refusing here makes the numbers
+# get a green marker anyway. Refusing here makes the numbers
 # impossible to skip past.
 orch_marker_write() {
   local selected="${1-}" skipped="${2-}" incomplete="${3-}" degraded="${4-}"
@@ -263,14 +256,10 @@ orch_run_log() {
   bash "$rl" "$@" || true
 }
 
-# One parser for `.claude/ship.md` `test-command:`. Before 2026-09-16 /ship used
-# `grep | cut -d' ' -f2-` (breaks on a tab, keeps trailing spaces) and /audit used
-# `sed -n 's/^test-command:[[:space:]]*//p'`; two readers of one line disagreed.
 # One parser for every `key: value` line in .claude/ship.md (test-command,
-# deploy-command, health-check). /ship parsed deploy-command and health-check
-# with `grep | cut -d' ' -f2-` until 2026-09-16, the pattern already replaced for
-# test-command one commit earlier: a tab after the colon broke it and trailing
-# spaces survived into the command. Prints the value, rc 1 when absent/empty.
+# deploy-command, health-check). Not `grep | cut -d' ' -f2-`: a tab after the
+# colon breaks it and trailing spaces survive into the command. Prints the value,
+# rc 1 when absent/empty.
 orch_ship_value() {
   local key="$1" root="${2:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}" v
   v=$(sed -n "s/^${key}:[[:space:]]*//p" "$root/.claude/ship.md" 2>/dev/null | head -1 | sed 's/[[:space:]]*$//')

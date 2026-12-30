@@ -6,7 +6,7 @@
 # Source counts are approximations: parametrized tests (test.each, @Test
 # arguments:) expand at runtime, so a MISMATCH here is a verify hint, not an
 # auto-finding. The orchestrator compares the claims against the actual
-# test-run output in Phase 3c; only a runtime mismatch becomes a finding.
+# test-run output in Phase 4; only a runtime mismatch becomes a finding.
 set -euo pipefail
 ROOT="${1:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 cd "$ROOT"

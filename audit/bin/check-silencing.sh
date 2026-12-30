@@ -17,14 +17,8 @@
 # consumes this (Important by default, Minor when the same commit also removes
 # the code the suppression covered).
 #
-# Calibrated 2026-09-15 against 343 commits of real history in two Laravel
-# repos, under the rule that a hit you have to argue away is a false positive
-# and the check gets fixed, not the exception documented. First version: 48
-# hits over 200 commits, all refactors and published bundles. After four
-# narrowings (test declarations moved, config-only thresholds, published build
-# output, minified lines) the same window gives 2, both genuine instances of
-# their kind. `assertions-removed` is the weakest rule: across those 343
-# commits it fired once and that firing was a Pest config refactor, so treat it
+# `assertions-removed` is the weakest rule: across 343 commits of real
+# history it fired once and that firing was a Pest config refactor, so treat it
 # as Minor and read the diff. It stays because the class it describes (a test
 # that keeps its declaration and silently loses every check) is real and is
 # caught by the planted-bug test; delete it with evidence, not with impatience.
@@ -80,12 +74,6 @@ fi
 #
 # ONE diff, against the base commit with no second ref, so the new side is the
 # working tree and committed plus uncommitted work share one coordinate system.
-# The earlier version concatenated `base..HEAD` and `HEAD..worktree`: two
-# streams whose line numbers refer to different states of the same file, which
-# made the de-duplication below unsound (a worktree hit could be dropped as a
-# duplicate of an unrelated committed hit that happened to land on the same
-# line number).
-#
 # The base is verified before use. The derivation above can land on a branch
 # name that does not exist (no upstream, no origin, a default branch called
 # something else), and `git diff` against a bad ref fails into the `|| true`,
@@ -120,7 +108,7 @@ function flush_file() {
   # losing its checks. Measured on 200 commits of a real repo: without this
   # condition the rule produced 42 hits, all of them refactors.
   if (file != "" && removed_asserts > 0 && added_asserts == 0 &&
-      removed_test_decls == 0 && !(file in skipfile)) {
+      removed_test_decls == 0) {
     printf "SILENCING_HIT %s:%d assertions-removed: %d assertion line(s) removed from a test that still exists (line = the hunk, the removed lines have none)\n", file, first_removed_assert, removed_asserts
   }
   removed_asserts = 0; added_asserts = 0; first_removed_assert = 0; removed_test_decls = 0
@@ -151,7 +139,6 @@ function flush_file() {
           file ~ /(^|\/)(dist|build|out|\.next|\.nuxt|coverage)\// ||
           file ~ /(^|\/)public\/(js|css|build|vendor)\// ||
           file ~ /\.min\.(js|css)$/)
-  if (skip) skipfile[file] = 1
   # Prose paths: documentation says "assertion", "skip" and "eslint-disable"
   # without doing any of it, so rules 1 to 4 never read them.
   is_prose = (tolower(file) ~ /\.(md|mdx|markdown|txt|rst|adoc)$/)

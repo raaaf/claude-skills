@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
 #
 # check-docs-claims.sh — mechanical half of "meta doc drift": documented
-# claims that point at things which do not exist. Docs drift (CLAUDE.md /
-# README / SKILL.md going stale) is this repo's most recurrent finding
-# category (7 occurrences, top category in four consecutive audits, per
-# the retired recurrence store). check-docs-path-drift.sh already
-# mechanises the "a doc names a file THIS DIFF just deleted" half; this
+# claims that point at things which do not exist. check-docs-path-drift.sh
+# already mechanises the "a doc names a file THIS DIFF just deleted" half; this
 # script covers the complementary, diff-independent half: a claim that has
 # been false for a while, found by checking every doc against the tree as
 # it stands right now.
@@ -215,15 +212,10 @@ check_candidate() {
   # four such references as unresolvable while every file was present. A
   # docs-drift check that invents drift trains its readers to ignore it, which
   # costs more than the drift it was built to catch.
-  case "$cc_tok" in
-    /*) : ;;
-    *)
-      cc_docdir="${cc_doc%/*}"
-      if [ "$cc_docdir" != "$cc_doc" ] && path_exists_in_repo "$cc_docdir/$cc_tok"; then
-        return
-      fi
-      ;;
-  esac
+  cc_docdir="${cc_doc%/*}"
+  if [ "$cc_docdir" != "$cc_doc" ] && path_exists_in_repo "$cc_docdir/$cc_tok"; then
+    return
+  fi
 
   FINDINGS=1
   TOTAL_FINDINGS=$((TOTAL_FINDINGS + 1))
