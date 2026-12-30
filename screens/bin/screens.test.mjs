@@ -8,11 +8,12 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, statSync, readdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, statSync, readdirSync, symlinkSync } from 'node:fs';
 import { join, basename, dirname, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 // `resolveScreensOutputRoot`'s default (no `config.output_dir`) falls back
 // to `~/Developer/screens/<slug>`; every fixture below overrides
@@ -2902,4 +2903,116 @@ test('cmdMacosExport: exports the sidecar attachments next to the PNGs', () => {
   const lines = cmdMacosExport([], root, runner);
   assert.equal(lines[0], 'MACOS_EXPORT_RESULT=OK moved=1');
   assert.equal(readFileSync(join(root, '.screens/.incoming/macos/e__s__mac__dark.png.boxes.json'), 'utf8'), '{"x":1}');
+});
+
+// --- bun: a recreated (empty) isolated DB is seeded again ---------------------
+
+test('up: bun with a deleted sqlite DB reseeds although the fingerprint is unchanged', () => {
+  const root = fixture();
+  const config = {
+    platforms: ['web'],
+    web: { framework: 'bun', isolated_db: '${PROJECT_ROOT}/.screens/web/app.sqlite', health_url: null, seed_command: 'bun seed.ts', start_command: null },
+  };
+  writeJson(join(root, '.screens/config.json'), config);
+  writeJson(join(root, '.screens/secrets.local.json'), { demo_password: 'demo' });
+  writeJson(join(root, '.screens/state.json'), { seed_fingerprint: computeSeedFingerprint(root, config) });
+
+  const lines = cmdUp([], root, () => ({ stdout: '', status: 0 }));
+  assert.ok(lines.includes('SEED=OK'), lines.join('\n'));
+});
+
+test('promote: unparsable manifest.json fails and moves nothing to _removed', () => {
+  const root = fixture();
+  writeJson(join(root, '.screens/config.json'), { output_dir: '${PROJECT_ROOT}/screenshots', platforms: ['web'] });
+  writeFile(root, '.screens/manifest.json', '{"entries": [],}');
+  writeJson(join(root, '.screens/state.json'), { entries: { home: { dir: 'web/area/home', pngs: { 'filled.png': 'x' } } } });
+  writeFile(root, 'screenshots/web/area/home/filled.png', 'bytes');
+
+  const lines = cmdPromote(['--platform', 'web'], root);
+  assert.ok(lines[0].startsWith('PROMOTE_RESULT=FAIL'), lines.join('\n'));
+  assert.ok(existsSync(join(root, 'screenshots/web/area/home/filled.png')));
+});
+
+test('matchesGlob: `**/` matches whole directories only', () => {
+  const root = fixture();
+  writeFile(root, 'views/admin-index.php', 'a');
+  const before = computeFingerprint(root, ['views/**/index.php'], []);
+  writeFile(root, 'views/admin-index.php', 'b');
+  assert.equal(computeFingerprint(root, ['views/**/index.php'], []), before);
+  writeFile(root, 'views/index.php', 'c');
+  assert.notEqual(computeFingerprint(root, ['views/**/index.php'], []), before);
+});
+
+test('promote: known_nondeterministic history is pruned to history_keep', () => {
+  const root = fixture();
+  writeJson(join(root, '.screens/config.json'), { output_dir: '${PROJECT_ROOT}/screenshots', platforms: ['web'], history_keep: 0 });
+  writeJson(join(root, '.screens/manifest.json'), { entries: [{ id: 'list', platform: 'web', area: 'a', view: 'list', known_nondeterministic: 'order' }] });
+  writeJson(join(root, '.screens/state.json'), { entries: {} });
+  const incoming = '.screens/.incoming/web/list__filled__guest__1440x900__light.png';
+  writeFile(root, incoming, 'one'.padEnd(32, '.'));
+  cmdPromote(['--platform', 'web'], root);
+  writeFile(root, incoming, 'two'.padEnd(32, '.'));
+  cmdPromote(['--platform', 'web'], root);
+  const history = join(root, 'screenshots/_history');
+  const left = existsSync(history) ? readdirSync(history, { recursive: true }).filter((f) => f.endsWith('.png')) : [];
+  assert.deepEqual(left, []);
+});
+
+test('cmdDown: a build_dirs entry outside the project is not deleted', () => {
+  const root = fixture();
+  const project = join(root, 'project');
+  writeFile(root, 'sibling.txt', 'keep');
+  writeFile(project, 'build/out.txt', 'drop');
+  writeJson(join(project, '.screens/config.json'), { web: { build_dirs: ['..', 'build'] } });
+  cmdDown(['--platform', 'web'], project, () => ({ stdout: '', status: 0 }));
+  assert.ok(existsSync(join(root, 'sibling.txt')));
+  assert.ok(!existsSync(join(project, 'build')));
+});
+
+test('cmdDown: nothing behind a symlink that leaves the project is deleted', () => {
+  const outside = fixture();
+  writeFile(outside, 'x/keep.txt', 'keep');
+  writeFile(outside, 'app.sqlite', 'keep');
+  const project = fixture();
+  symlinkSync(outside, join(project, 'link'));
+  symlinkSync(outside, join(project, 'build'));
+  writeJson(join(project, '.screens/config.json'), {
+    web: { build_dirs: ['link/x', 'build'], isolated_db: 'link/app.sqlite' },
+  });
+  cmdDown(['--platform', 'web'], project, () => ({ stdout: '', status: 0 }));
+  assert.ok(existsSync(join(outside, 'x/keep.txt')));
+  assert.ok(existsSync(join(outside, 'app.sqlite')));
+  assert.ok(!readdirSync(project).includes('build'));
+});
+
+// --- generate-maestro-flows.mjs ----------------------------------------------
+
+function maestroFlows(entries) {
+  const root = fixture();
+  writeJson(join(root, '.screens/config.json'), {
+    demo_logins: { member: 'member@screens.test' },
+    demo_logins_empty: { member: 'empty@screens.test' },
+  });
+  writeJson(join(root, '.screens/manifest.json'), { entries: entries.map((e) => ({ platform: 'android', ...e })) });
+  writeFile(root, '.screens/android/maestro-flow.yaml', 'clear={{CLEAR_STATE}}\n{{LOGIN_STEPS}}');
+  const script = fileURLToPath(new URL('../templates/generate-maestro-flows.mjs', import.meta.url));
+  const res = spawnSync('node', [script], { cwd: root, encoding: 'utf8' });
+  return res.stdout.split('\n').filter((l) => l.startsWith('FLOW '))
+    .map((l) => ({ name: basename(l.slice(5), '.yaml'), text: readFileSync(l.slice(5), 'utf8') }));
+}
+
+test('maestro flows: the empty-state login is used for the empty state only', () => {
+  const [filled] = maestroFlows([{ id: 'home', roles: ['member'], states: ['filled'] }]);
+  assert.match(filled.text, /member@screens\.test/);
+});
+
+test('maestro flows: another role in between does not drop a session that is used again', () => {
+  const flows = maestroFlows([
+    { id: 'a', roles: ['member'] }, { id: 'b', roles: ['guest'] }, { id: 'c', roles: ['member'] },
+  ]);
+  assert.deepEqual(flows.map((f) => [f.name, f.text.split('\n')[0]]), [
+    ['a__filled__member', 'clear=true'],
+    ['c__filled__member', 'clear=false'],
+    ['b__filled__guest', 'clear=true'],
+  ]);
 });

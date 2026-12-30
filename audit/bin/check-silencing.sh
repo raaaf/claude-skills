@@ -86,11 +86,17 @@ if ! git rev-parse --verify --quiet "$DIFF_BASE" >/dev/null 2>&1; then
   DIFF_BASE="HEAD"
 fi
 DIFF=$(git diff -U0 "$DIFF_BASE" 2>/dev/null || true)
+# `git diff <base>` leaves untracked files out: add each as an all-new diff.
+# --no-index exits 1 when it finds a difference.
+while IFS= read -r -d '' f; do
+  DIFF="$DIFF
+$(git -c core.quotePath=false diff --no-index -U0 -- /dev/null "$f" 2>/dev/null || true)"
+done < <(git ls-files -z --others --exclude-standard 2>/dev/null)
 
-if [ -z "$DIFF" ]; then
-  echo "SILENCING_RESULT=SKIP (empty diff)"
-  exit 0
-fi
+case "$DIFF" in
+  *[![:space:]]*) ;;
+  *) echo "SILENCING_RESULT=SKIP (empty diff)"; exit 0 ;;
+esac
 
 HITS=$(printf '%s\n' "$DIFF" | awk '
 function emit(kind, detail) {
@@ -100,7 +106,39 @@ function emit(kind, detail) {
   seen[key] = 1
   printf "SILENCING_HIT %s:%d %s: %s\n", file, lineno, kind, detail
 }
+function pair(i, j) {
+  used[j] = 1; done[i] = 1
+  if (rv[j] > pv[i] && pv[i] >= 0) {
+    lineno = pl[i]
+    emit("threshold-lowered", sprintf("a threshold moved from %g down to %g", rv[j], pv[i]))
+  }
+}
+function flush_thresholds(   i, j) {
+  # Rule 5 is resolved per file: a key can be removed in one hunk and added in
+  # another. The twin in the same hunk wins over one elsewhere in the file.
+  for (i = 1; i <= pn; i++)
+    for (j = 1; j <= rn; j++)
+      if (!done[i] && !used[j] && rk[j] == pk[i] && rh[j] == ph[i]) pair(i, j)
+  for (i = 1; i <= pn; i++)
+    for (j = 1; j <= rn; j++)
+      if (!done[i] && !used[j] && rk[j] == pk[i]) pair(i, j)
+  # A reworded key: a removed line of the same hunk naming the same threshold.
+  for (i = 1; i <= pn; i++)
+    for (j = 1; j <= rn; j++)
+      if (!done[i] && !used[j] && rw[j] == pw[i] && rh[j] == ph[i]) pair(i, j)
+  rn = 0; pn = 0; split("", used); split("", done)
+}
+function threshold_word(s) {
+  return match(s, /(coverage|threshold|minScore|min_score|maxWarnings|max-warnings|max_warnings|budget|minimum|maxSize|max_size)/) ? substr(s, RSTART, RLENGTH) : ""
+}
+# The text in front of the last number, without quoting and punctuation.
+function threshold_key(s) {
+  s = tolower(s)
+  gsub(/[^a-z0-9]/, "", s)
+  return s
+}
 function flush_file() {
+  flush_thresholds()
   # Rule 4 is per file, not per line: assertions removed with none added back.
   # Only when the TEST DECLARATIONS stayed put. A removed `it(`/`test(`/`func
   # testX` means the test was deleted, moved or rewritten, and its assertions
@@ -124,6 +162,8 @@ function flush_file() {
   # hits under that name.
   if ($0 ~ /^\+\+\+ \/dev\/null/) { file = ""; skip = 1; is_config = 0; is_prose = 0; next }
   file = substr($0, 7)
+  # git ends a name that contains a space with a tab.
+  sub(/\t$/, "", file)
   # Fixtures deliberately contain skipped tests and suppressions (they are test
   # data, never findings), same for vendored trees.
   # Published build output is third-party code the repo only carries. 27 of 38
@@ -151,6 +191,7 @@ function flush_file() {
 }
 /^@@ / {
   # @@ -old,count +new,count @@
+  hunk++
   if (match($0, /\+[0-9]+/)) newline = substr($0, RSTART + 1, RLENGTH - 1) + 0
   next
 }
@@ -165,7 +206,13 @@ function flush_file() {
     if (body ~ /((^|[^A-Za-z_])(it|test|describe|context)[ \t]*\(|func[ \t]+test[A-Z]|def[ \t]+test_|public[ \t]+function[ \t]+test)/) removed_test_decls++
   }
   # A removed line does not advance the new-file line counter.
-  old_num[file] = body
+  if (match(body, /[0-9]+(\.[0-9]+)?[^0-9]*$/)) {
+    rn++
+    rv[rn] = substr(body, RSTART, RLENGTH) + 0
+    rk[rn] = threshold_key(substr(body, 1, RSTART - 1))
+    rw[rn] = threshold_word(body)
+    rh[rn] = hunk
+  }
   next
 }
 /^\+/ {
@@ -197,19 +244,19 @@ function flush_file() {
     if (body ~ /(assert|expect\(|XCTAssert|should\.|\$this->assert)/) added_asserts++
   }
 
-  # Rule 5: a threshold key whose number moved down in the same hunk. Config
+  # Rule 5: a threshold key whose number moved down in the same file. Config
   # files ONLY. In source and test files the same shape is ordinary data
   # (`addHours(8)` becoming `addHours($h - 1)` read as 8 -> 1 and produced two
   # false positives on the first real-history probe), and no file-independent
   # pattern separates the two.
   if (is_config && match(body, /(coverage|threshold|minScore|min_score|maxWarnings|max-warnings|max_warnings|budget|minimum|maxSize|max_size)[^0-9]*[0-9]+(\.[0-9]+)?/)) {
-    if (match(body, /[0-9]+(\.[0-9]+)?[^0-9]*$/)) newval = substr(body, RSTART, RLENGTH) + 0
-    prev = old_num[file]
-    if (prev != "" && match(prev, /[0-9]+(\.[0-9]+)?[^0-9]*$/)) {
-      oldval = substr(prev, RSTART, RLENGTH) + 0
-      if (oldval > newval && newval >= 0) {
-        emit("threshold-lowered", sprintf("a threshold moved from %g down to %g", oldval, newval))
-      }
+    if (match(body, /[0-9]+(\.[0-9]+)?[^0-9]*$/)) {
+      pn++
+      pv[pn] = substr(body, RSTART, RLENGTH) + 0
+      pk[pn] = threshold_key(substr(body, 1, RSTART - 1))
+      pw[pn] = threshold_word(body)
+      ph[pn] = hunk
+      pl[pn] = lineno
     }
   }
   next

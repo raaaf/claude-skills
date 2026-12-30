@@ -11,12 +11,13 @@
 #             want the push-blocking part.
 #
 # Output:
-#   DEP_SECURITY_RESULT=CLEAN | VULNS (N) | TIMEOUT | SKIP
-#   DEP_OUTDATED_RESULT=CURRENT | OUTDATED (N) | TIMEOUT | SKIP   (omitted with --security-only)
+#   DEP_SECURITY_RESULT=CLEAN | VULNS (N) | TIMEOUT | FAILED | SKIP
+#   DEP_OUTDATED_RESULT=CURRENT | OUTDATED (N) | TIMEOUT | FAILED | SKIP   (omitted with --security-only)
 #   plus the raw tool output between markers for the orchestrator to parse.
 #
 # Tools that are not installed are skipped with a note — NEVER installed here.
-# Both parts need network; offline runs degrade to SKIP, not failure. A check
+# Both parts need network; offline runs report FAILED (exit 0 all the same),
+# SKIP means there was nothing to check or the tool is missing. A check
 # that hangs or times out degrades to TIMEOUT, never silently to CLEAN/CURRENT
 # — a timed-out check is unverified, not a confirmed all-clear.
 #
@@ -39,6 +40,8 @@ SEC_RAN=0
 OUT_RAN=0
 SEC_TIMEOUT=0
 OUT_TIMEOUT=0
+SEC_FAILED=""
+OUT_FAILED=""
 
 note() { echo "NOTE: $1"; }
 
@@ -69,6 +72,8 @@ if [ -f "package.json" ] && command -v npm >/dev/null 2>&1 && command -v jq >/de
   if [ "$NPM_AUDIT_EXIT" -eq 124 ]; then
     SEC_TIMEOUT=1
     note "npm audit timed out after ${NET_TIMEOUT_SECS}s — security result may be incomplete"
+  elif ! echo "$AUDIT_JSON" | jq -e '.metadata.vulnerabilities' >/dev/null 2>&1; then
+    SEC_FAILED="npm audit"
   else
     N=$(echo "$AUDIT_JSON" | jq -r '(.metadata.vulnerabilities.high // 0) + (.metadata.vulnerabilities.critical // 0)' 2>/dev/null || echo 0)
     case "$N" in *[!0-9]*|"") N=0 ;; esac
@@ -92,6 +97,8 @@ if [ -f "composer.json" ] && command -v composer >/dev/null 2>&1; then
     if [ "$N" -gt 0 ]; then
       VULN_COUNT=$((VULN_COUNT + N))
       echo "$AUDIT_OUT" | head -30
+    elif [ "$COMPOSER_AUDIT_EXIT" -ne 0 ] && ! echo "$AUDIT_OUT" | grep -qiE "found [0-9]+ abandoned"; then
+      SEC_FAILED="composer audit"
     fi
   fi
 fi
@@ -108,6 +115,8 @@ if { [ -f "requirements.txt" ] || [ -f "pyproject.toml" ]; } && command -v pip-a
       N=$(echo "$AUDIT_OUT" | grep -oiE "found [0-9]+" | grep -oE "[0-9]+" | head -1)
       VULN_COUNT=$((VULN_COUNT + ${N:-1}))
       echo "$AUDIT_OUT" | head -20
+    elif [ "$PIP_AUDIT_EXIT" -ne 0 ]; then
+      SEC_FAILED="pip-audit"
     fi
   fi
 fi
@@ -118,6 +127,8 @@ elif [ "$VULN_COUNT" -gt 0 ]; then
   echo "DEP_SECURITY_RESULT=VULNS ($VULN_COUNT)"
 elif [ "$SEC_TIMEOUT" -eq 1 ]; then
   echo "DEP_SECURITY_RESULT=TIMEOUT (network check did not complete within ${NET_TIMEOUT_SECS}s — not verified, not clean)"
+elif [ -n "$SEC_FAILED" ]; then
+  echo "DEP_SECURITY_RESULT=FAILED ($SEC_FAILED could not run — not verified, not clean)"
 else
   echo "DEP_SECURITY_RESULT=CLEAN"
 fi
@@ -134,6 +145,8 @@ if [ -f "package.json" ] && command -v npm >/dev/null 2>&1; then
   if [ "$NPM_OUTDATED_EXIT" -eq 124 ]; then
     OUT_TIMEOUT=1
     note "npm outdated timed out after ${NET_TIMEOUT_SECS}s — outdated result may be incomplete"
+  elif [ "$NPM_OUTDATED_EXIT" -ne 0 ] && [ -z "$OUT" ]; then
+    OUT_FAILED="npm outdated"
   elif [ -n "$OUT" ] && [ "$(echo "$OUT" | wc -l)" -gt 1 ]; then
     N=$(($(echo "$OUT" | wc -l) - 1))
     OUTDATED_COUNT=$((OUTDATED_COUNT + N))
@@ -148,6 +161,8 @@ if [ -f "composer.json" ] && command -v composer >/dev/null 2>&1; then
   if [ "$COMPOSER_OUTDATED_EXIT" -eq 124 ]; then
     OUT_TIMEOUT=1
     note "composer outdated timed out after ${NET_TIMEOUT_SECS}s — outdated result may be incomplete"
+  elif [ "$COMPOSER_OUTDATED_EXIT" -ne 0 ]; then
+    OUT_FAILED="composer outdated"
   else
     OUT=$(echo "$RAW" | grep -E "^[a-z0-9_.-]+/" || true)
     if [ -n "$OUT" ]; then
@@ -165,6 +180,8 @@ if [ -f "Podfile" ] && command -v pod >/dev/null 2>&1; then
   if [ "$POD_OUTDATED_EXIT" -eq 124 ]; then
     OUT_TIMEOUT=1
     note "pod outdated timed out after ${NET_TIMEOUT_SECS}s — outdated result may be incomplete"
+  elif [ "$POD_OUTDATED_EXIT" -ne 0 ]; then
+    OUT_FAILED="pod outdated"
   else
     OUT=$(echo "$RAW" | grep -E "^- " || true)
     if [ -n "$OUT" ]; then
@@ -182,6 +199,8 @@ if [ -f "pubspec.yaml" ] && command -v flutter >/dev/null 2>&1; then
   if [ "$FLUTTER_OUTDATED_EXIT" -eq 124 ]; then
     OUT_TIMEOUT=1
     note "flutter pub outdated timed out after ${NET_TIMEOUT_SECS}s — outdated result may be incomplete"
+  elif [ "$FLUTTER_OUTDATED_EXIT" -ne 0 ]; then
+    OUT_FAILED="flutter pub outdated"
   else
     OUT=$(echo "$RAW" | grep -E "^\S+\s+\*" || true)
     if [ -n "$OUT" ]; then
@@ -203,6 +222,8 @@ elif [ "$OUTDATED_COUNT" -gt 0 ]; then
   echo "DEP_OUTDATED_RESULT=OUTDATED ($OUTDATED_COUNT)"
 elif [ "$OUT_TIMEOUT" -eq 1 ]; then
   echo "DEP_OUTDATED_RESULT=TIMEOUT (network check did not complete within ${NET_TIMEOUT_SECS}s — not verified, not current)"
+elif [ -n "$OUT_FAILED" ]; then
+  echo "DEP_OUTDATED_RESULT=FAILED ($OUT_FAILED could not run — not verified, not current)"
 else
   echo "DEP_OUTDATED_RESULT=CURRENT"
 fi

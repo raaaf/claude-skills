@@ -1,7 +1,9 @@
 // Tests for ui-shots.mjs argument handling and login detection. Run with `node --test screens/bin/`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs, isLoginUrl, measureBoxes, loadPlaywright } from './ui-shots.mjs';
@@ -79,4 +81,11 @@ test('measureBoxes reports the centre offset to the parent element and count 0 f
   } finally {
     await browser.close();
   }
+});
+
+test('main runs when the script is called through a symlinked directory', () => {
+  const link = join(mkdtempSync(join(tmpdir(), 'ui-shots-link-')), 'bin');
+  symlinkSync(fileURLToPath(new URL('.', import.meta.url)), link);
+  const res = spawnSync('node', [join(link, 'ui-shots.mjs')], { encoding: 'utf8' });
+  assert.match(res.stdout + res.stderr, /--url is required/);
 });

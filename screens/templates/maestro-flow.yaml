@@ -13,9 +13,9 @@
 
 appId: {{APP_ID}}
 ---
-# clearState is true only for the FIRST entry captured for a given role
-# (`{{CLEAR_STATE}}`, generator's `roleSeen` tracking): a fresh app install
-# once per role, not once per (entry, state, role) -- an `openLink`-era
+# clearState is true only for the FIRST entry captured for a login account
+# (`{{CLEAR_STATE}}`, the generator groups flows by account): a fresh app install
+# once per account, not once per (entry, state, role) -- an `openLink`-era
 # `clearState: true` on every flow forced a full relogin per entry, and
 # `openLink` itself resolves an implicit VIEW intent that Android routes to
 # Chrome (the app's own App Link intent-filter only verifies the production
@@ -28,8 +28,8 @@ appId: {{APP_ID}}
 - launchApp:
     clearState: {{CLEAR_STATE}}
 
-# Login (state != "guest", first entry of the role only -- see
-# `{{CLEAR_STATE}}` above; a later entry of the same role reuses the still-
+# Login (role != "guest", first entry of the account only -- see
+# `{{CLEAR_STATE}}` above; a later entry of the same account reuses the still-
 # logged-in session instead of re-submitting the form): reuses the SAME web
 # login form the Capacitor webview renders, matched by the Laravel
 # Breeze/Jetstream default input ids -- the same selectors capture.spec.ts's

@@ -30,7 +30,7 @@ Every test is a single script; there is no wrapper that runs all of them.
 | `bash audit/bin/pre-checks.test.sh` | Pins the secret scan of `pre-checks.sh`: every pattern reported with file, line and name behind the one-grep prefilter |
 | `bash audit/bin/worktree-cleanup.test.sh` | Pins the refusals, the group kill, the registry-only DB drop, the removal of worktree and branch |
 | `bash audit/bin/audit-skip-tests.test.sh` | Pins the test block of SKILL.md Phase 4: the `AUDIT_SKIP_TESTS=1` guard (the Feierabend daemon runs the suite itself) and the `affected-tests.sh` dispatch |
-| `bash audit/bin/check-outdated.test.sh` | Pins how `check-outdated.sh` reads the pip-audit verdict, with a fake `pip-audit` |
+| `bash audit/bin/check-outdated.test.sh` | Pins how `check-outdated.sh` reads audit verdicts and failed checks, with fake `npm`, `composer` and `pip-audit` |
 | `bash audit/bin/affected-tests.test.sh` | Pins `affected-tests.sh` (test selection per runner, fallback to the full suite) |
 | `bash audit/bin/lib-testrun-zsh.test.sh` | Pins that the lib's list loops (DB cleanup, kill tree, cache-ignore globs) split the same when sourced from zsh |
 | `bash audit/bin/test-status.test.sh` | Pins `test-status.sh` (listing, scoped reaping, symlink invocation, `--cached`) |

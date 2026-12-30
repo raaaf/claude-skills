@@ -20,9 +20,9 @@
 // `GENERATE_RESULT=OK count=<n>` line, exit 0. The driver invocation loop
 // (platform-maestro.md "Explicit-intent navigation") MUST run the printed
 // `FLOW` lines in the order printed, not glob a directory: `clearState`
-// (true only for the first flow of a given role, see `roleSeen` below) is
-// assigned in this same iteration order, so running out of order would
-// clear state mid-role and drop the login session unexpectedly.
+// (true only for the first flow of a login account, flows grouped by account
+// below) is assigned in the printed order, so running out of order would
+// clear state mid-account and drop the login session unexpectedly.
 
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -99,10 +99,16 @@ function stepToMaestro(step) {
   }
 }
 
-function loginStepsFor(role) {
+// The second login of `demo_logins_empty` belongs to the "empty" state only.
+function loginEmailFor(role, state) {
   if (role === 'guest') return '';
   const emptyLogins = config.demo_logins_empty || {};
-  const email = (emptyLogins[role]) || (config.demo_logins && config.demo_logins[role]);
+  return (state === 'empty' && emptyLogins[role]) || (config.demo_logins && config.demo_logins[role]) || '';
+}
+
+function loginStepsFor(role, state) {
+  if (role === 'guest') return '';
+  const email = loginEmailFor(role, state);
   if (!email) return `# no demo login configured for role "${role}"`;
   const password = '${DEMO_PASSWORD}';
   return [
@@ -121,15 +127,7 @@ function errorFillSteps(entry) {
     + `\n- tapOn:\n    id: "${loginSelectors.submit}"`;
 }
 
-let count = 0;
-const lines = [];
-
-// `clearState: true` (and therefore `{{LOGIN_STEPS}}`) fires only for the
-// FIRST flow generated for a given role in this call (platform-maestro.md
-// "Explicit-intent navigation"): a fresh app install once per role, not
-// once per (entry, state, role), so a logged-in role's session survives
-// across its own entries instead of re-logging in on every one.
-const roleSeen = new Set();
+const captures = [];
 
 for (const entry of manifest.entries || []) {
   if (entry.platform !== 'android' && entry.platform !== 'capacitor') continue;
@@ -140,53 +138,68 @@ for (const entry of manifest.entries || []) {
 
   for (const state of states) {
     for (const role of roles) {
-      const clearState = !roleSeen.has(role);
-      roleSeen.add(role);
-
-      // Navigation for an entry with a `reach` URL happens externally,
-      // before this flow runs (`screens.mjs android-navigate`, see
-      // platform-maestro.md "Explicit-intent navigation") -- `openLink`
-      // resolved an implicit VIEW intent to Chrome instead of the app,
-      // since the app's App Link intent-filter only verifies the
-      // production host, never the isolated backend host `server.url`
-      // points at. Falls back to the shared
-      // steps[] tap vocabulary only when no `reach` URL exists.
-      const reachSteps = entry.reach
-        ? '# navigated externally via `screens.mjs android-navigate` before this flow runs'
-        : (entry.steps || []).map(stepToMaestro).join('\n') || '# no steps[] or reach configured';
-      const errorSteps = state === 'error' ? errorFillSteps(entry) : '';
-      const filename = `${entry.id}__${state}__${role}__${deviceClass}__${theme}.png`;
-      // Maestro's `takeScreenshot: <name>` writes `<name>.png` to the
-      // CURRENT WORKING DIRECTORY, not an arbitrary path (verified against
-      // the events pilot's own pre-existing `.gitignore` comment: "Maestro
-      // takeScreenshot writes PNGs to the repo root on each run" + a
-      // `/*.png` rule already there for exactly this) -- a bare name, never
-      // `outgoingDir` joined in. The driver invocation
-      // (platform-maestro.md "Invocation") moves the written PNGs from the
-      // project root into `.screens/.incoming/android/` after `maestro
-      // test` returns.
-      const screenshotPath = filename.replace(/\.png$/, '');
-
-      const flow = template
-        .replaceAll('{{APP_ID}}', appId)
-        .replaceAll('{{CLEAR_STATE}}', String(clearState))
-        .replaceAll('{{LOGIN_STEPS}}', clearState ? loginStepsFor(role) : '# already logged in (clearState: false, see {{CLEAR_STATE}})')
-        .replaceAll('{{REACH_STEPS}}', reachSteps)
-        .replaceAll('{{ERROR_FILL_STEPS}}', errorSteps)
-        // `ready_text` (config-schema.md) is the canonical field for this
-        // Maestro flow's `text:` assertion, added alongside the web driver's
-        // CSS-selector `ready`; `entry.ready` is kept as a fallback so a
-        // manifest written before `ready_text` existed (this text value was
-        // always what Maestro read from `ready`) still generates correctly.
-        .replaceAll('{{READY_SELECTOR}}', entry.ready_text || entry.ready || '')
-        .replaceAll('{{SCREENSHOT_PATH}}', screenshotPath);
-
-      const outPath = join(OUT_DIR, `${entry.id}__${state}__${role}.yaml`);
-      writeFileSync(outPath, flow);
-      lines.push(`FLOW ${outPath}`);
-      count++;
+      captures.push({ entry, state, role, account: loginEmailFor(role, state) || role });
     }
   }
+}
+
+// `clearState: true` (and therefore `{{LOGIN_STEPS}}`) fires only for the
+// FIRST flow of a login account (platform-maestro.md "Explicit-intent
+// navigation"), so its session survives across its own entries. The app holds
+// one session at a time, so all flows of an account are emitted together.
+const accounts = [...new Set(captures.map((c) => c.account))];
+captures.sort((a, b) => accounts.indexOf(a.account) - accounts.indexOf(b.account));
+
+let count = 0;
+const lines = [];
+let session = null;
+
+for (const { entry, state, role, account } of captures) {
+  const clearState = account !== session;
+  session = account;
+
+  // Navigation for an entry with a `reach` URL happens externally,
+  // before this flow runs (`screens.mjs android-navigate`, see
+  // platform-maestro.md "Explicit-intent navigation") -- `openLink`
+  // resolved an implicit VIEW intent to Chrome instead of the app,
+  // since the app's App Link intent-filter only verifies the
+  // production host, never the isolated backend host `server.url`
+  // points at. Falls back to the shared
+  // steps[] tap vocabulary only when no `reach` URL exists.
+  const reachSteps = entry.reach
+    ? '# navigated externally via `screens.mjs android-navigate` before this flow runs'
+    : (entry.steps || []).map(stepToMaestro).join('\n') || '# no steps[] or reach configured';
+  const errorSteps = state === 'error' ? errorFillSteps(entry) : '';
+  const filename = `${entry.id}__${state}__${role}__${deviceClass}__${theme}.png`;
+  // Maestro's `takeScreenshot: <name>` writes `<name>.png` to the
+  // CURRENT WORKING DIRECTORY, not an arbitrary path (verified against
+  // the events pilot's own pre-existing `.gitignore` comment: "Maestro
+  // takeScreenshot writes PNGs to the repo root on each run" + a
+  // `/*.png` rule already there for exactly this) -- a bare name, never
+  // `outgoingDir` joined in. The driver invocation
+  // (platform-maestro.md "Invocation") moves the written PNGs from the
+  // project root into `.screens/.incoming/android/` after `maestro
+  // test` returns.
+  const screenshotPath = filename.replace(/\.png$/, '');
+
+  const flow = template
+    .replaceAll('{{APP_ID}}', appId)
+    .replaceAll('{{CLEAR_STATE}}', String(clearState))
+    .replaceAll('{{LOGIN_STEPS}}', clearState ? loginStepsFor(role, state) : '# already logged in (clearState: false, see {{CLEAR_STATE}})')
+    .replaceAll('{{REACH_STEPS}}', reachSteps)
+    .replaceAll('{{ERROR_FILL_STEPS}}', errorSteps)
+    // `ready_text` (config-schema.md) is the canonical field for this
+    // Maestro flow's `text:` assertion, added alongside the web driver's
+    // CSS-selector `ready`; `entry.ready` is kept as a fallback so a
+    // manifest written before `ready_text` existed (this text value was
+    // always what Maestro read from `ready`) still generates correctly.
+    .replaceAll('{{READY_SELECTOR}}', entry.ready_text || entry.ready || '')
+    .replaceAll('{{SCREENSHOT_PATH}}', screenshotPath);
+
+  const outPath = join(OUT_DIR, `${entry.id}__${state}__${role}.yaml`);
+  writeFileSync(outPath, flow);
+  lines.push(`FLOW ${outPath}`);
+  count++;
 }
 
 for (const line of lines) process.stdout.write(line + '\n');

@@ -32,6 +32,7 @@ Scope rule: a hit on a file **inside the diff** becomes a finding, a hit outside
 | `check-outdated.sh` (only when a manifest or lockfile is in the diff) | `DEP_SECURITY_RESULT=VULNS` | one **Critical** per reported line |
 | | `DEP_OUTDATED_RESULT=OUTDATED` | one **Minor** per line |
 | | `TIMEOUT` (either) | no finding, never treated as clean: log a gap note `Dependency check skipped, network timed out` |
+| | `FAILED` (either) | no finding, never treated as clean: log a gap note `Dependency check failed, not verified` |
 | `check-ci-hardening.sh` | `CI_HARDENING_RESULT=HITS` | one **Important** per `CI_HARDENING_HIT` line |
 | `check-i18n-keys.sh` | `I18N_RESULT=MISSING` | one **Important** per `MISSING {locale}: {key}` line when the keys or files are in the diff |
 | `check-duplicate-array-keys.sh` | `DUPKEY_RESULT=DUPLICATES` | one **Critical** per `DUPLICATE {file}:{line}` line (PHP keeps the last value and drops the first silently) |
