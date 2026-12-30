@@ -51,8 +51,8 @@ a bare `dashboard`.
 
 The spec reads `.screens/config.json` and `.screens/manifest.json` from `process.cwd()` at
 test-collection time, not per-project templating, so the same `screens/templates/capture.spec.ts`
-file works unmodified for every Laravel/web pilot (repo `CLAUDE.md` "Reviewer: every generated
-driver must read the manifest at runtime instead of hard-coding entries").
+file works unmodified for every Laravel/web pilot (every generated driver reads the manifest at
+runtime instead of hard-coding entries).
 
 ## What the spec does
 

@@ -193,9 +193,14 @@ function globToRegExp(glob) {
     const c = glob[i];
     if (c === '*') {
       if (glob[i + 1] === '*') {
-        re += '.*';
         i++;
-        if (glob[i + 1] === '/') i++;
+        // `**/` is zero or more whole directories, never a filename prefix.
+        if (glob[i + 1] === '/') {
+          re += '(?:.*/)?';
+          i++;
+        } else {
+          re += '.*';
+        }
       } else {
         re += '[^/]*';
       }
@@ -945,6 +950,16 @@ function tryParseDbShow(stdout) {
   }
 }
 
+// An empty DB must be seeded, whatever the last run recorded.
+function forgetSeed(root) {
+  const statePath = join(root, '.screens/state.json');
+  const state = readJson(statePath, {});
+  if (state.seed_fingerprint) {
+    delete state.seed_fingerprint;
+    writeJson(statePath, state);
+  }
+}
+
 function laravelDbGuard(root, config, runner = defaultRunner) {
   const cachePath = join(root, 'bootstrap/cache/config.php');
   if (existsSync(cachePath)) {
@@ -958,13 +973,7 @@ function laravelDbGuard(root, config, runner = defaultRunner) {
   if (isolated.endsWith('.sqlite') && !existsSync(resolve(root, isolated))) {
     mkdirSync(dirname(resolve(root, isolated)), { recursive: true });
     writeFileSync(resolve(root, isolated), '');
-    // An empty DB must be seeded, whatever the last run recorded.
-    const statePath = join(root, '.screens/state.json');
-    const state = readJson(statePath, {});
-    if (state.seed_fingerprint) {
-      delete state.seed_fingerprint;
-      writeJson(statePath, state);
-    }
+    forgetSeed(root);
   }
 
   let result = runner('php', ['artisan', 'db:show', '--json'], env);
@@ -979,6 +988,7 @@ function laravelDbGuard(root, config, runner = defaultRunner) {
     if (createResult.status !== 0) {
       return { ok: false, reason: `isolated database ${isolated} missing and createdb failed; run: createdb ${isolated}` };
     }
+    forgetSeed(root);
     result = runner('php', ['artisan', 'db:show', '--json'], env);
     parsed = tryParseDbShow(result.stdout);
   }
@@ -1026,6 +1036,7 @@ function bunDbGuard(root, config) {
   if (abs !== screensDir && !abs.startsWith(screensDir + sep)) {
     return { ok: false, reason: `resolved DB path ${dbPath} is not inside .screens/` };
   }
+  if (!existsSync(abs)) forgetSeed(root);
   return { ok: true };
 }
 
@@ -1353,8 +1364,10 @@ function cmdUp(args, root = process.cwd(), runner = defaultRunner) {
   if (platform === 'web') {
     const framework = platformConfig.framework;
     let guard = { ok: true };
-    if (framework === 'laravel') guard = laravelDbGuard(root, config, runner);
-    else if (framework === 'bun') guard = bunDbGuard(root, config);
+    // The guards check the same expanded paths the seed and server get.
+    const expanded = { ...config, web: platformConfig };
+    if (framework === 'laravel') guard = laravelDbGuard(root, expanded, runner);
+    else if (framework === 'bun') guard = bunDbGuard(root, expanded);
     if (!guard.ok) {
       lines.push(`UP_RESULT=FAIL (${guard.reason})`);
       return lines;
@@ -1495,6 +1508,22 @@ function killPortListeners(root, port, runner = defaultRunner) {
   }
 }
 
+// Compares real paths, so a committed symlink cannot lead a delete out of the
+// project. The target itself is not followed: rmSync unlinks a symlink.
+function deletableInProject(root, abs) {
+  let parent = dirname(abs);
+  const rest = [basename(abs)];
+  for (;;) {
+    try {
+      return join(realpathSync(parent), ...rest).startsWith(realpathSync(root) + sep);
+    } catch {
+      if (dirname(parent) === parent) return false;
+      rest.unshift(basename(parent));
+      parent = dirname(parent);
+    }
+  }
+}
+
 function cmdDown(args, root = process.cwd(), runner = defaultRunner) {
   const lines = [];
   const config = readJson(join(root, '.screens/config.json'), {});
@@ -1536,8 +1565,13 @@ function cmdDown(args, root = process.cwd(), runner = defaultRunner) {
   // a source-file change, see platform-maestro.md "Known limits", so its
   // ordinary `build/` output is deleted here instead of redirected+deleted
   // like the Apple `.screens/.build/<platform>` path above).
+  // Repo-supplied and deleted before any trust check: never outside the project.
   const buildDirs = (config[platform] && config[platform].build_dirs) || [];
-  for (const dir of buildDirs) rmSync(join(root, dir), { recursive: true, force: true });
+  for (const dir of buildDirs) {
+    const abs = resolve(root, dir);
+    if (deletableInProject(root, abs)) rmSync(abs, { recursive: true, force: true });
+    else lines.push(`NOTE=build_dirs entry outside the project not deleted: ${dir}`);
+  }
 
   if (platform) {
     const pidFile = pidFilePath(root, platform);
@@ -1568,8 +1602,9 @@ function cmdDown(args, root = process.cwd(), runner = defaultRunner) {
     // lifecycle": "down never drops the pgsql database").
     const isolatedDb = config[platform] && config[platform].isolated_db;
     if (isolatedDb && isolatedDb.endsWith('.sqlite')) {
+      const abs = resolve(root, expandProjectRoot(isolatedDb, root));
       try {
-        rmSync(join(root, isolatedDb), { force: true });
+        if (deletableInProject(root, abs)) rmSync(abs, { force: true });
       } catch {
         // nothing to remove
       }
@@ -1944,7 +1979,12 @@ function cmdPromote(args, root = process.cwd()) {
   const config = readJson(join(root, '.screens/config.json'), {});
   const { outputRoot } = ensureProjectConfigured(root, config);
   const platform = argValue(args, '--platform') || (config.platforms && config.platforms[0]);
-  const manifest = readJson(join(root, '.screens/manifest.json'), { entries: [] });
+  // No fallback here: an empty manifest would move every catalogued PNG to `_removed/`.
+  const manifest = readJson(join(root, '.screens/manifest.json'), null);
+  if (!manifest || !Array.isArray(manifest.entries)) {
+    lines.push('PROMOTE_RESULT=FAIL (.screens/manifest.json missing or not parseable, nothing moved)');
+    return lines;
+  }
   const state = readJson(join(root, '.screens/state.json'), { entries: {} });
   state.entries = state.entries || {};
 
@@ -2015,6 +2055,7 @@ function cmdPromote(args, root = process.cwd()) {
       const forwardPath = relPath.split(sep).join('/');
       if (entry.known_nondeterministic) {
         knownNondeterministic++;
+        if (historized) touchedRelPaths.add(relPath);
         lines.push(`PROMOTE_ENTRY ${id} ${combo} known_nondeterministic (${entry.known_nondeterministic})`);
       } else if (isDrift) {
         drift++;

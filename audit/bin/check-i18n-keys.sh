@@ -116,8 +116,25 @@ if [ "${#LOCALE_DIRS[@]}" -ge 2 ]; then
           $pendingKey = null;
           $sawArrow = false;
           $awaitingValue = false;
+          $inString = false;
 
           foreach ($tokens as $token) {
+            // An interpolated string arrives in pieces between two bare quote tokens: one value.
+            if ($inString) {
+              $inString = $token !== "\"";
+              continue;
+            }
+            if ($token === "\"") {
+              $inString = true;
+              if ($awaitingValue && $sawArrow && $pendingKey !== null && $depth >= 0 && !empty($frame[$depth]["isArray"])) {
+                $prefix = $frame[$depth]["prefix"];
+                $out[] = $prefix === "" ? $pendingKey : $prefix . "." . $pendingKey;
+              }
+              $awaitingValue = false;
+              $sawArrow = false;
+              $pendingKey = null;
+              continue;
+            }
             if (is_array($token)) {
               $id = $token[0];
               $text = $token[1];
@@ -277,26 +294,32 @@ while IFS= read -r d; do
 done < <(native_dirs '[^/]*\.lproj' | grep -v "Base.lproj" | sort)
 
 if [ "${#LPROJ_DIRS[@]}" -ge 2 ]; then
-  FOUND_ANY_SOURCE=1
   dump_strings_keys() {
     # Lines like: "key" = "value";  (also matches unquoted keys)
     grep -oE '^[[:space:]]*"[^"]+"[[:space:]]*=' "$1" 2>/dev/null \
       | sed -E 's/^[[:space:]]*"([^"]+)".*/\1/' | sort -u
   }
-  REF_LPROJ="${LPROJ_DIRS[0]}"
-  REF_LPROJ_NAME=$(basename "$REF_LPROJ" .lproj)
-  for d in "${LPROJ_DIRS[@]:1}"; do
-    loc=$(basename "$d" .lproj)
-    while IFS= read -r relfile; do
-      ref_file="$REF_LPROJ/$relfile"
-      loc_file="$d/$relfile"
-      if [ ! -f "$loc_file" ]; then report "$loc" "file $relfile"; continue; fi
-      gaps=$(comm -23 <(dump_strings_keys "$ref_file") <(dump_strings_keys "$loc_file"))
-      rev_gaps=$(comm -13 <(dump_strings_keys "$ref_file") <(dump_strings_keys "$loc_file"))
-      [ -n "$gaps" ] && while IFS= read -r k; do report "$loc" "$k"; done <<< "$gaps"
-      [ -n "$rev_gaps" ] && while IFS= read -r k; do report "$REF_LPROJ_NAME" "$k"; done <<< "$rev_gaps"
-    done < <(cd "$REF_LPROJ" && find . -maxdepth 1 -name "*.strings" | sed 's|^\./||')
-  done
+  # Only siblings belong to one bundle: an app and its widget each have their own keys.
+  while IFS= read -r parent; do
+    BUNDLE=()
+    for d in "${LPROJ_DIRS[@]}"; do [ "${d%/*}" = "$parent" ] && BUNDLE+=("$d"); done
+    [ "${#BUNDLE[@]}" -ge 2 ] || continue
+    FOUND_ANY_SOURCE=1
+    REF_LPROJ="${BUNDLE[0]}"
+    REF_LPROJ_NAME=$(basename "$REF_LPROJ" .lproj)
+    for d in "${BUNDLE[@]:1}"; do
+      loc=$(basename "$d" .lproj)
+      while IFS= read -r relfile; do
+        ref_file="$REF_LPROJ/$relfile"
+        loc_file="$d/$relfile"
+        if [ ! -f "$loc_file" ]; then report "$loc" "file $relfile"; continue; fi
+        gaps=$(comm -23 <(dump_strings_keys "$ref_file") <(dump_strings_keys "$loc_file"))
+        rev_gaps=$(comm -13 <(dump_strings_keys "$ref_file") <(dump_strings_keys "$loc_file"))
+        [ -n "$gaps" ] && while IFS= read -r k; do report "$loc" "$k"; done <<< "$gaps"
+        [ -n "$rev_gaps" ] && while IFS= read -r k; do report "$REF_LPROJ_NAME" "$k"; done <<< "$rev_gaps"
+      done < <(cd "$REF_LPROJ" && find . -maxdepth 1 -name "*.strings" | sed 's|^\./||')
+    done
+  done < <(printf '%s\n' "${LPROJ_DIRS[@]}" | sed 's|/[^/]*$||' | sort -u)
 fi
 
 # --- Mode D: Android values dirs (strings.xml) ---------------------------------

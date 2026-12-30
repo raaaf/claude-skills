@@ -208,8 +208,7 @@ incoming folder `.screens/.incoming/ios` is emptied before the first pass.
 ## Filtering
 
 `-only-testing` only selects whole test methods, and `ScreensCatalogTests` is one method that loops
-over every manifest entry internally (reading the manifest at runtime, repo CLAUDE.md "Reviewer"
-note) -- so the per-entry filter for a stale-only incremental run is the env list
+over every manifest entry internally (reading the manifest at runtime) -- so the per-entry filter for a stale-only incremental run is the env list
 `TEST_RUNNER_SCREENS_ENTRIES` (comma-separated ids from `screens.mjs plan`'s `PLAN_ENTRY <id>
 {new|stale|missing_png}` lines, skip `unchanged`), read inside the test and applied before the
 per-entry loop runs, not `-only-testing` narrowing test methods. `-only-testing` still selects the

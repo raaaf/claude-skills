@@ -28,4 +28,16 @@ for spec in "debug/res/values a" "main/res/values a b" "main/res/values-de a"; d
 done
 check "Android compares against src/main, not src/debug" $'MISSING de: b\nI18N_RESULT=MISSING (1 gaps)' "$(run "$TMP/android")"
 
+git init -q -b main "$TMP/ios"
+strings() { mkdir -p "$TMP/ios/$1"; shift; for k in "$@"; do echo "\"$k\" = \"x\";"; done > "$f/Localizable.strings"; }
+for spec in "App/en.lproj a b" "App/de.lproj a b" "Widget/en.lproj w" "Widget/de.lproj w"; do
+  set -- $spec; f="$TMP/ios/$1"; strings "$@"
+done
+check "lproj bundles are compared within their own parent" "I18N_RESULT=OK" "$(run "$TMP/ios")"
+
+git init -q -b main "$TMP/interp"; mkdir -p "$TMP/interp/lang/de" "$TMP/interp/lang/en"
+echo "<?php return ['greet' => 'Hallo', 'bye' => 'x'];" > "$TMP/interp/lang/de/app.php"
+printf '%s\n' '<?php return ["greet" => "Hi {$a["b"]} $name", "bye" => "x"];' > "$TMP/interp/lang/en/app.php"
+check "an interpolated value still records its key" "I18N_RESULT=OK" "$(run "$TMP/interp")"
+
 [ "$FAIL" = 0 ] && echo "all passed"; exit "$FAIL"

@@ -25,7 +25,7 @@
 // Playwright comes from the private cache shared with store-assets (~/.cache/store-assets): the pinned
 // version is installed there once if missing. Nothing is ever installed into the project being checked.
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -225,6 +225,7 @@ async function main() {
   return 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+// realpath: the skill directory is a symlink under ~/.claude/skills.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   process.exitCode = await main();
 }

@@ -175,8 +175,8 @@ here). One config per project.
   its values.
 
 `play-feature` is not scene-driven: `bin/render.mjs` always renders it once per locale from
-`scenes[0]` (the config's hero scene), reusing that scene's `background`/`foreground`/`headline`
-plus the project logo, since Play accepts exactly one Feature Graphic (`store-specs.md`).
+the hero scene (the first scene with a phone source, `scenes[0]` if none has one), reusing that
+scene's `background`/`foreground`/`headline` plus the project logo, since Play accepts exactly one Feature Graphic (`store-specs.md`).
 
 ## Optional presentation fields (all default off)
 

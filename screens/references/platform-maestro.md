@@ -106,8 +106,8 @@ loop or a Swift `for entry in manifest.entries` can iterate at runtime, so `scre
 plays the role of a per-(entry, state, role) TEMPLATE rather than a single generic driver file: the
 Phase 2 scaffold instantiates it verbatim into `.screens/android/maestro-flow.yaml`, alongside
 `screens/templates/generate-maestro-flows.mjs` verbatim into `.screens/android/generate-maestro-flows.mjs`.
-The generator reads `.screens/config.json` + `.screens/manifest.json` at RUN time (repo CLAUDE.md
-"Reviewer" note: the manifest is read at runtime, not hard-coded -- by the generator, exactly as
+The generator reads `.screens/config.json` + `.screens/manifest.json` at RUN time (the manifest is
+read at runtime, not hard-coded -- by the generator, exactly as
 `capture.spec.ts` and `ScreensCatalogTests.swift` read it at their own runtime), maps each entry's
 `steps[]` (same `tap_tab`/`tap`/`wait`/`type`/`swipe_up`/`swipe_down` vocabulary as the Apple driver,
 config-schema.md) to Maestro commands, and writes one instantiated flow YAML per (entry, state, role)
@@ -126,10 +126,11 @@ Capacitor wraps the Laravel web UI (plan step 3 context), so the webview renders
 
 An entry with a `reach` URL (the common case, same field web entries already use) is navigated to
 EXTERNALLY, before its flow even starts (see "Explicit-intent navigation" below) -- the generated
-flow itself carries only a comment where the navigation step used to be. `clearState` (the
-generator's `roleSeen` tracking) is `true` only for the first flow generated for a given role, so a
-role's login session survives across its own entries instead of relogging in on every one;
-`{{LOGIN_STEPS}}` is skipped the same way for every entry after the role's first. Entries with no
+flow itself carries only a comment where the navigation step used to be. The generator groups the
+flows by login account (the `demo_logins_empty` account is used for the `empty` state only):
+`clearState` is `true` only for the first flow of an account, so its session survives across its own
+entries instead of relogging in on every one, and `{{LOGIN_STEPS}}` is skipped the same way for every
+entry after the account's first. Entries with no
 `reach` (a view only reachable through a UI flow with no direct route) fall back to `steps[]`, run
 inside the flow as before. `entry.ready_text` (config-schema.md, added alongside the web driver's
 CSS-selector `ready`) holds the visible TEXT this flow's `extendedWaitUntil: visible: text:`
@@ -202,15 +203,15 @@ for THEME in light dark; do   # only the themes config.axes.themes lists
   adb -s "$ANDROID_SERIAL" shell cmd uimode night $([ "$THEME" = dark ] && echo yes || echo no)
   # Capture the `FLOW <path>` lines in the printed order (see
   # generate-maestro-flows.mjs's own header comment): `clearState`/login-skip
-  # was assigned per role in exactly this order, so an out-of-order or
-  # batched run would clear state mid-role.
+  # was assigned per login account in exactly this order, so an out-of-order or
+  # batched run would clear state mid-account.
   FLOWS=$(node .screens/android/generate-maestro-flows.mjs "<comma-separated stale entry ids>" "$THEME" | grep '^FLOW ' | cut -d' ' -f2)
   for FLOW_FILE in $FLOWS; do
     ENTRY_ID=$(basename "$FLOW_FILE" .yaml | cut -d_ -f1)  # `<id>__<state>__<role>.yaml`
     # Explicit-intent navigation (see "Explicit-intent navigation" above)
     # happens before this entry's flow, never batched with the others --
     # `maestro test` on a whole directory would run flows in its own order,
-    # not the generator's role-tracked one.
+    # not the generator's account-grouped one.
     node "$SCREENS_BIN" android-navigate --entry "$ENTRY_ID" --serial "$ANDROID_SERIAL"
     # DEMO_PASSWORD (security fix: no demo password in any repo, including a
     # generated flow YAML): the generated flow embeds the literal string

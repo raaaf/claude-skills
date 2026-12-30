@@ -95,3 +95,39 @@ printf '%s\n' 'coverage: 80' > CONSTRAINTS.md
 commit_base
 printf '%s\n' 'coverage: 60' > CONSTRAINTS.md
 expect_has "$(run)" 'threshold-lowered' 'threshold lowered in CONSTRAINTS.md'
+
+# A new, still untracked file is part of the diff.
+new_repo
+printf '%s\n' 'const x = 1' > a.js
+commit_base
+mkdir tests
+printf '%s\n' "it.only('adds', () => {})" > 'tests/new one.test.ts'
+expect_has "$(run)" 'tests/new one.test.ts:1 test-disabled' 'it.only in an untracked file'
+
+# A lowered threshold is paired with the removed line of the same key.
+new_repo
+printf '%s\n' 'coverage: 80' 'minimum: 50' > c.yml
+commit_base
+printf '%s\n' 'coverage: 70' 'minimum: 50 ' > c.yml
+expect_has "$(run)" 'from 80 down to 70' 'threshold paired by key, not by the last removed line'
+
+# A reworded key still counts as a lowered threshold.
+new_repo
+printf '%s\n' '"min_score": 80' > c.yml
+commit_base
+printf '%s\n' 'min_score: 70' > c.yml
+expect_has "$(run)" 'from 80 down to 70' 'threshold lowered while the key was reworded'
+
+# The key moved: removed in one hunk, added lower in another one of the same file.
+new_repo
+printf '%s\n' 'coverage: 80' 'name: a' 'env: b' > c.yml
+commit_base
+printf '%s\n' 'name: a' 'env: b' 'coverage: 60' > c.yml
+expect_has "$(run)" 'from 80 down to 60' 'threshold lowered while the key moved to another hunk'
+
+# A removed number of another key is not the old value of a threshold.
+new_repo
+printf '%s\n' 'port: 8080' > c.yml
+commit_base
+printf '%s\n' 'coverage: 70' > c.yml
+expect_ok "$(run)" 'removed number of another key is not compared'
