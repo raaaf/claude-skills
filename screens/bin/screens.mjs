@@ -6,7 +6,7 @@
 //
 // Subcommands: plan, up, down, android-navigate, macos-export, promote,
 // marketing, index, trust, migrate-layout, migrate-output,
-// refresh (unattended iOS recapture; JSON line + exit code, see cmdRefresh).
+// refresh (unattended iOS/web recapture; JSON line + exit code, see cmdRefresh).
 // Each subcommand emits `KEY=value` lines and, from the second-to-last
 // point on, one final `SCREENS_RESULT=OK|SKIP (reason)|FAIL (reason)`-style
 // result line per the audit/bin output contract: environment gaps are SKIP, safety guard failures are FAIL, both
@@ -33,6 +33,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { spawnSync, spawn, execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
+import { createConnection } from 'node:net';
 
 // ---------------------------------------------------------------------
 // Generic JSON + glob helpers
@@ -2865,7 +2866,7 @@ function cmdTrust(args, root = process.cwd()) {
 }
 
 // ---------------------------------------------------------------------
-// refresh: unattended recapture of the known entries (iOS only)
+// refresh: unattended recapture of the known entries (iOS and web)
 // ---------------------------------------------------------------------
 
 // A killed refresh (the supply job's 50-minute limit) must not orphan
@@ -2883,7 +2884,7 @@ function makeAbortHandler({ killGroup, sweep, exit }) {
 }
 
 // Spawns the driver in its own process group so a wall-clock timeout can
-// kill xcodebuild together with everything it started. The driver's stdout
+// kill the driver together with everything it started. The driver's stdout
 // goes to stderr: stdout carries exactly one JSON line. Resolves
 // `{status, timedOut}`; injectable in `cmdRefresh` for tests. While it runs,
 // SIGTERM/SIGINT kill the group and run `sweep` (see `makeAbortHandler`).
@@ -2973,12 +2974,46 @@ function iosDriverCommand(root, config, { udid, derivedData, projectRoot, entryI
   return { cmd: 'nice', args, env };
 }
 
+// The one Playwright pass: the documented command of platform-web.md
+// "Invocation". `--no-install` pins it to the project's own Playwright; the
+// spec captures every theme and viewport itself.
+function webDriverCommand({ workers, entryIds }) {
+  const ids = entryIds.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const args = [
+    '-n', '10', 'npx', '--no-install', 'playwright', 'test', '.screens/web/capture.spec.ts',
+    '--config', '.screens/web/playwright.config.ts',
+    `--workers=${workers}`,
+    '--retries=1', // one lazy section that times out must not discard the whole run
+    '--grep', `(?:^|\\s)(${ids})\\s`,
+  ];
+  return { cmd: 'nice', args, env: {} };
+}
+
+// Both loopback addresses: a dev server on `localhost` may listen on ::1 only.
+async function isPortInUse(port) {
+  const probes = await Promise.all(['127.0.0.1', '::1'].map((host) => isListening(port, host)));
+  return probes.some(Boolean);
+}
+
+function isListening(port, host) {
+  return new Promise((resolveProbe) => {
+    const socket = createConnection({ port, host });
+    socket.once('connect', () => {
+      socket.destroy();
+      resolveProbe(true);
+    });
+    socket.once('error', () => resolveProbe(false));
+  });
+}
+
 // Result of a refresh: `{result, exitCode}`. `result` is the one JSON line
-// `main` prints. `deps.runner` (sync, used by up/down) and `deps.driver`
-// (async, the xcodebuild spawn) are injectable.
+// `main` prints. `deps.runner` (sync, used by up/down), `deps.driver`
+// (async, the xcodebuild/Playwright spawn) and `deps.portInUse` (async)
+// are injectable.
 async function cmdRefresh(args, root = process.cwd(), deps = {}) {
   const runner = deps.runner || defaultRunner;
   const driver = deps.driver || defaultDriver;
+  const portInUse = deps.portInUse || isPortInUse;
   const projectArg = argValue(args, '--project');
   if (projectArg) root = resolve(projectArg);
   const platform = argValue(args, '--platform') || 'ios';
@@ -2993,7 +3028,7 @@ async function cmdRefresh(args, root = process.cwd(), deps = {}) {
   });
 
   if (!existsSync(configPath)) return finish('no_project');
-  if (platform !== 'ios') return finish('web_unsupported');
+  if (platform !== 'ios' && platform !== 'web') return finish('platform_unsupported');
   // A live run holds the lock: sweeping first would shut its simulator down.
   if (checkLock(root)) return finish('locked');
 
@@ -3019,33 +3054,53 @@ async function cmdRefresh(args, root = process.cwd(), deps = {}) {
     .map((p) => p[1]);
   if (planned.length === 0) return finish(null);
 
-  const missing = missingRefreshKeys(config.ios || {});
-  if (missing.length) return finish('config_incomplete', { missing });
+  if (platform === 'ios') {
+    const missing = missingRefreshKeys(config.ios || {});
+    if (missing.length) return finish('config_incomplete', { missing });
+  }
 
-  const upLines = cmdUp(['--platform', platform], root, runner);
+  // `artisan serve` silently moves to the next port, and the health check
+  // would then hit the foreign server. An iOS app with a local backend would
+  // likewise be captured with the data of the owner's running dev backend.
+  const port = config[platform] && config[platform].port;
+  if (port && (await portInUse(port))) {
+    return finish('port_in_use');
+  }
+
+  // Web always reseeds: the isolated DB may be shared with another checkout
+  // of the project (other demo password, other schema).
+  const upArgs = ['--platform', platform, ...(platform === 'web' ? ['--reseed'] : [])];
+  const upLines = cmdUp(upArgs, root, runner);
   const upResult = upLines.find((l) => l.startsWith('UP_RESULT=')) || '';
   if (upResult.includes('(locked)')) return finish('locked');
   try {
     if (upResult !== 'UP_RESULT=OK') {
       return finish(upResult.includes('low disk') ? 'disk' : 'up_failed');
     }
-    const udid = outLineValue(upLines, 'SIMULATOR_UDID');
-    const derivedData = join(root, outLineValue(upLines, 'DERIVED_DATA_PATH') || '.screens/.build/ios');
-    const projectRoot = outLineValue(upLines, 'PROJECT_ROOT') || resolve(root);
-    const themes = (config.axes && config.axes.themes) || ['light'];
-
     // A leftover capture of an earlier run must not reach `promote`.
-    const incomingDir = join(root, '.screens/.incoming/ios');
-    rmSync(incomingDir, { recursive: true, force: true });
-    mkdirSync(incomingDir, { recursive: true });
+    const incoming = `.screens/.incoming/${platform}`;
+    rmSync(join(root, incoming), { recursive: true, force: true });
+    mkdirSync(join(root, incoming), { recursive: true });
+
+    // One driver command per pass: iOS one per theme, web a single one.
+    let passes;
+    if (platform === 'web') {
+      passes = [() => webDriverCommand({ workers: outLineValue(upLines, 'PLAYWRIGHT_WORKERS'), entryIds: planned })];
+    } else {
+      const udid = outLineValue(upLines, 'SIMULATOR_UDID');
+      const derivedData = join(root, outLineValue(upLines, 'DERIVED_DATA_PATH') || '.screens/.build/ios');
+      const projectRoot = outLineValue(upLines, 'PROJECT_ROOT') || resolve(root);
+      const themes = (config.axes && config.axes.themes) || ['light'];
+      passes = themes.map((theme) => () => {
+        runner('xcrun', appearanceArgs(udid, theme), {});
+        return iosDriverCommand(root, config, { udid, derivedData, projectRoot, entryIds: planned, theme });
+      });
+    }
 
     const deadline = Date.now() + timeoutMs;
-    for (const theme of themes) {
+    for (const pass of passes) {
       if (Date.now() >= deadline) return finish('timeout');
-      runner('xcrun', appearanceArgs(udid, theme), {});
-      const { cmd, args: cmdArgs, env } = iosDriverCommand(root, config, {
-        udid, derivedData, projectRoot, entryIds: planned, theme,
-      });
+      const { cmd, args: cmdArgs, env } = pass();
       const run = await driver(cmd, cmdArgs, {
         env, cwd: root, timeoutMs: Math.max(deadline - Date.now(), 1), sweep: downSweep,
       });
@@ -3053,7 +3108,7 @@ async function cmdRefresh(args, root = process.cwd(), deps = {}) {
       if (run.status !== 0) return finish('driver_failed');
     }
     // A driver that exits 0 without a capture must not count as refreshed.
-    if (!listDirFiles(root, '.screens/.incoming/ios').some((f) => f.toLowerCase().endsWith('.png'))) {
+    if (!listDirFiles(root, incoming).some((f) => f.toLowerCase().endsWith('.png'))) {
       return finish('driver_failed');
     }
 
