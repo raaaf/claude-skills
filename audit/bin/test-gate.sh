@@ -1,20 +1,10 @@
 #!/usr/bin/env bash
-# Helper of `deploy <app> test` (~/.local/bin/deploy): admission of full suites plus a run wrapper that
-# reruns flaky browser tests once. All logic lives here so it can be tested; deploy only calls it.
+# Helper of `deploy <app> test` (~/.local/bin/deploy): a run wrapper that reruns flaky browser tests once.
+# All logic lives here so it can be tested; deploy only calls it. Admission of the full suite is not done
+# here: the caller's test-lock.sh --cached takes it from lib-testrun.sh.
 #
-# Usage: test-gate.sh slot-acquire <app> [owner-pid]   wait for admission as a `suite` run (exit 75 after SLOT_WAIT_MAX)
-#        test-gate.sh slot-release <pid>               release the run owned by <pid>, else no-op
-#        test-gate.sh run <test-cmd> <file-cmd>        run <test-cmd>; on red browser failures rerun each file once
-# Env:   TEST_GATE_APP (app name for the flake log), TEST_GATE_STATE_DIR (default ~/.local/state/claude),
-#        SLOT_WAIT_MAX (900), SLOT_NOTICE_SECONDS (30), SLOT_POLL_SECONDS (2); the lib's own TESTRUN_* variables apply too
-#
-# Admission: lib-testrun.sh (sibling file). Two suites of different apps run at once, a third waits; the
-# global budget, the memory-pressure rule and the stale-holder handling (pid + `ps -o lstart=`, so PID
-# reuse is survived) are documented there. Before 2026-10-13 a single machine-wide `full-suite.slot`
-# serialized all suites (test-lock.sh is per repo, so two projects' suites overbooked the Mac, 2026-10-05).
-# The wait cap (900 s) stays below test-lock.sh's 960 s because /audit wraps `deploy events test` in
-# test-lock.sh and holds the repo lock while this script waits. Without an owner-pid argument the owner is
-# the caller ($PPID), so deploy's `slot-release $$` matches. A missing lib or TESTRUN_DISABLE=1 admits at once.
+# Usage: test-gate.sh run <test-cmd> <file-cmd>        run <test-cmd>; on red browser failures rerun each file once
+# Env:   TEST_GATE_APP (app name for the flake log), TEST_GATE_STATE_DIR (default ~/.local/state/claude)
 #
 # Run: the first pass and the reruns share the caller's one test-lock, gtimeout and watchdog, and all
 # output goes to the caller's log. A rerun happens only if all of these hold: the Pest summary
@@ -30,24 +20,11 @@
 
 set -u
 
-# shellcheck disable=SC1091
-. "$(dirname "$0")/lib-testrun.sh" 2>/dev/null || TESTRUN_DISABLE=1
-if ! command -v tr_admit >/dev/null 2>&1; then tr_admit() { return 0; }; tr_release_pid() { return 0; }; fi
-
 STATE_DIR="${TEST_GATE_STATE_DIR:-$HOME/.local/state/claude}"
 FLAKES="$STATE_DIR/test-flakes.jsonl"
-[ -n "${SLOT_WAIT_MAX:-}" ] && export TESTRUN_WAIT_MAX=$SLOT_WAIT_MAX
-export TESTRUN_NOTICE=${SLOT_NOTICE_SECONDS:-${TESTRUN_NOTICE:-30}}
-export TESTRUN_ADMIT_POLL=${SLOT_POLL_SECONDS:-${TESTRUN_ADMIT_POLL:-2}}
 FLAKE_DAYS=14
 APP="${TEST_GATE_APP:-unknown}"
 CAP=""
-
-slot_acquire() {  # <app> [owner]
-  tr_admit suite "${1:-unknown}" "${2:-$PPID}"
-}
-
-slot_release() { tr_release_pid "${1:-}"; }
 
 strip_ansi() { sed "s/$(printf '\033')\[[0-9;]*[A-Za-z]//g"; }
 
@@ -130,8 +107,6 @@ run_gate() {
 }
 
 case "${1:-}" in
-  slot-acquire) slot_acquire "${2:-}" "${3:-}"; exit $? ;;
-  slot-release) slot_release "${2:-}"; exit 0 ;;
   run)          run_gate "${2:-}" "${3:-}" ;;
-  *) echo "usage: test-gate.sh slot-acquire <app> [pid] | slot-release <pid> | run <test-cmd> <file-cmd>" >&2; exit 64 ;;
+  *) echo "usage: test-gate.sh run <test-cmd> <file-cmd>" >&2; exit 64 ;;
 esac

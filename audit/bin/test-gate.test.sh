@@ -1,62 +1,21 @@
 #!/usr/bin/env bash
-# Pins test-gate.sh: admission through lib-testrun.sh (two suites at once, a third waits, handover, dead holder,
-# PID reuse, non-owner release, wait timeout) and `run` (green, browser flake with rerun, repeated flake within 14 days,
-# no rerun on count mismatch / non-browser failure / more than 5 files, signal exit passthrough).
+# Pins test-gate.sh `run`: green, browser flake with rerun, repeated flake within 14 days, no rerun on count
+# mismatch / non-browser failure / more than 5 files, signal exit passthrough.
 # The parse fixtures are the FAILED and summary lines of a real parallel Pest run (Pest 4, events,
 # 2026-10-06, one assertion deliberately broken), ANSI codes kept as <ESC>; the class name and the
 # failed count are varied per case.
 # Usage: bash audit/bin/test-gate.test.sh
 set -u
-export TESTRUN_SWAPUSAGE="total = 1000.00M  used = 0.00M  free = 1000.00M  (encrypted)" TESTRUN_SIM_GRACE=1   # not this Mac's swap, short simulator reapers
 HERE=$(cd "$(dirname "$0")" && pwd)
 GATE="$HERE/test-gate.sh"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/test-gate-test.XXXXXX")
-SLEEPERS=""
-trap 'for p in $SLEEPERS; do kill "$p" 2>/dev/null; done; rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP"' EXIT
 export TEST_GATE_STATE_DIR="$TMP/state"
 export TEST_GATE_APP=events
-export SLOT_POLL_SECONDS=1
 FAIL=0
 check() { # name expected actual
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected [$2] got [$3]"; FAIL=$((FAIL + 1)); fi
 }
-sleeper() { sleep 300 & SLEEPERS="$SLEEPERS $!"; LAST=$!; }
-export TESTRUN_CAP_SUITE=2 TESTRUN_CAP_GLOBAL=3 TESTRUN_PRESSURE=1 TESTRUN_FREE_PCT=50 TESTRUN_STAGGER=0 TESTRUN_ADMIT_POLL=0.2
-unset TESTRUN_STATE_DIR TESTRUN_DISABLE TESTRUN_ID
-runs() { ls "$TEST_GATE_STATE_DIR/runs" 2>/dev/null | grep -vc '\.' ; }
-holders() { cat "$TEST_GATE_STATE_DIR"/runs/*-* 2>/dev/null | sed -n 's/^pid=//p' | sort | tr '\n' ' '; }
-
-# --- admission (two suites of different apps run at once, a third waits) ---
-sleeper; A=$LAST; sleeper; B=$LAST; sleeper; C=$LAST
-check "a free machine admits the first suite" "0 1" "$(bash "$GATE" slot-acquire events "$A" >/dev/null 2>&1; echo "$? $(runs)")"
-check "a second suite of another app is admitted at once" "0 2" "$(bash "$GATE" slot-acquire zeit "$B" >/dev/null 2>&1; echo "$? $(runs)")"
-OUT=$(SLOT_WAIT_MAX=2 bash "$GATE" slot-acquire shop "$C" 2>&1); RC=$?
-check "a third suite waits and gives up with exit 75" "75" "$RC"
-check "a waiter names the holders" "yes" "$(printf '%s' "$OUT" | grep -q 'events (suite, pid '"$A" && echo yes || echo no)"
-check "a failed waiter leaves no ticket" "2" "$(runs)"
-bash "$GATE" slot-release "$C"
-check "release by a non-owner is a no-op" "2" "$(runs)"
-
-SLOT_WAIT_MAX=20 bash "$GATE" slot-acquire shop "$C" >/dev/null 2>&1 &
-WAITER=$!
-sleep 2
-bash "$GATE" slot-release "$A"
-wait "$WAITER"
-check "a waiter takes the freed place" "0 $(echo "$B $C" | tr ' ' '\n' | sort | tr '\n' ' ')" "$? $(holders)"
-
-kill "$B"; wait "$B" 2>/dev/null
-sleeper; D=$LAST
-OUT=$(bash "$GATE" slot-acquire zeit "$D" 2>&1)
-check "a dead holder no longer counts" "0" "$?"
-check "its ticket is gone, the new owner is registered" "yes" "$(holders | grep -q "$D" && ! holders | grep -q "$B" && echo yes || echo no)"
-
-for f in "$TEST_GATE_STATE_DIR"/runs/*-"$C"; do sed -i '' 's/^start=.*/start=Thu Jan  1 00:00:00 1970/' "$f"; done
-sleeper; E=$LAST
-bash "$GATE" slot-acquire shop "$E" >/dev/null 2>&1
-check "a live PID with a different start time (PID reuse) no longer counts" "yes" "$(holders | grep -q "$E" && ! holders | grep -q "$C" && echo yes || echo no)"
-bash "$GATE" slot-release "$E"; bash "$GATE" slot-release "$D"
-check "release by the owner frees its place" "0" "$(runs)"
-
 # --- run ---
 ESC=$(printf '\033')
 FAILED_T='  <ESC>[41;1m FAILED <ESC>[49;22m <ESC>[1mCLASS<ESC>[22m <ESC>[90m><ESC>[39m it hides the descript…   '

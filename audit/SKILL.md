@@ -39,7 +39,7 @@ if [ -z "${AUDIT_BASE_REF:-}" ] && UNAUDITED_BASE=$(orch_unaudited_base); then
 fi
 SCOPE_OUT="$(bash "$AUDIT_BIN/collect-scope.sh")"
 BASE_REF=$(printf '%s\n' "$SCOPE_OUT" | sed -n 's/^BASE_REF=//p')
-ALLE_DATEIEN=$(printf '%s\n' "$SCOPE_OUT" | sed -n '/^---FILES---$/,/^---FRONTEND---$/{/^---FILES---$/d;/^---FRONTEND---$/d;p;}')
+ALLE_DATEIEN=$(printf '%s\n' "$SCOPE_OUT" | sed '1,/^---FILES---$/d')
 DIFF_CLASS=$(printf '%s\n' "$ALLE_DATEIEN" | bash "$AUDIT_BIN/classify-diff.sh" --paths | sed -n 's/^DIFF_CLASS=//p')
 echo "BASE_REF=$BASE_REF DIFF_CLASS=$DIFF_CLASS files=$(printf '%s\n' "$ALLE_DATEIEN" | grep -c .)"
 if [ -z "$(printf '%s' "$ALLE_DATEIEN" | tr -d '[:space:]')" ]; then

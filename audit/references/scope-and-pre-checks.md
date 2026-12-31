@@ -10,8 +10,7 @@ Read by the orchestrator when turning pre-check output into findings.
 
 ## Output of collect-scope.sh
 
-`DEFAULT_BRANCH`, `BASE_REF`, then the sections `---FILES---` (becomes `ALLE_DATEIEN`), `---FRONTEND---`,
-`---TRANSLATIONS---` and `---DIFF---`. `ALLE_DATEIEN` is a German-named cross-file contract, do not rename.
+`BASE_REF`, then the section `---FILES---` (becomes `ALLE_DATEIEN`). `ALLE_DATEIEN` is a German-named cross-file contract, do not rename.
 
 ## Pre-check evaluation
 

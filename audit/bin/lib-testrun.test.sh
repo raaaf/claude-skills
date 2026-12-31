@@ -508,15 +508,22 @@ else
 fi
 fresh_state
 sleeper; H=$LAST; sleeper; WT=$LAST
-TESTRUN_CAP_SUITE=1 adm suite holder "$H" >/dev/null
+FIRSTHOLDER=$(id_of "$(TESTRUN_CAP_SUITE=1 adm suite holder "$H")")
 waiter_ticket() { ls "$TESTRUN_STATE_DIR/runs" 2>/dev/null | grep -x "[0-9]*-$WT"; }
 until_ticket() { local i=0; while [ -z "$(waiter_ticket)" ] && [ "$i" -lt 300 ]; do sleep 0.2; i=$((i + 1)); done; waiter_ticket; }
 ( TESTRUN_CAP_SUITE=1 TESTRUN_WAIT_MAX=120 adm suite waiter "$WT" > "$TMP/waiter" ) &
 WAITPID=$!
 FIRST=$(until_ticket); rm -f "$TESTRUN_STATE_DIR/runs/$FIRST"
 check "a deleted waiting ticket is recreated with the same id" "$FIRST waiting" "$(until_ticket) $(sed -n 's/^state=//p' "$TESTRUN_STATE_DIR/runs/$FIRST" 2>/dev/null)"
-lib tr_release_pid "$H"; wait "$WAITPID"
+lib tr_release "$FIRSTHOLDER"; wait "$WAITPID"
 check "the recreated waiter is admitted" "0 $FIRST" "$(cat "$TMP/waiter")"
+
+# A holder's PID that now belongs to another process (other start time) frees its slot.
+fresh_state
+sleeper; H=$LAST; sleeper; N=$LAST
+TESTRUN_CAP_SUITE=1 adm suite holder "$H" >/dev/null
+for f in "$TESTRUN_STATE_DIR"/runs/*-"$H"; do sed -i '' 's/^start=.*/start=Thu Jan  1 00:00:00 1970/' "$f"; done
+check "a live PID with a different start time (PID reuse) no longer counts" "0" "$(rc_of "$(TESTRUN_CAP_SUITE=1 adm suite new "$N")")"
 
 
 SKIPNOTE=""; [ "$SKIPPED" -eq 0 ] || SKIPNOTE=" ($SKIPPED skipped under load)"

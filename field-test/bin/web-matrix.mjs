@@ -17,14 +17,11 @@
 //   timeToContentMs (first contentful paint, else load event), loadMs, status (HTTP status of the navigation).
 // Exit 0 when every cell ran, 1 when any cell failed (recorded in metrics.json with `error`), 2 usage.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
-import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { loadPlaywright } from '../../screens/bin/ui-shots.mjs';
 
-const PLAYWRIGHT_PIN = '1.63.0'; // keep equal to screens/bin/ui-shots.mjs and store-assets/bin/render.mjs
-const CACHE_ROOT = path.join(os.homedir(), '.cache', 'store-assets');
 const DEFAULT_WIDTHS = [320, 375, 768, 1024, 1440];
 const SLOW_3G = { latency: 2000, kbps: 400 };
 const TOUCH_MAX_WIDTH = 1024;
@@ -60,23 +57,6 @@ export function slugFor(route) {
 
 export function cellName(route, width, theme, throttled) {
   return `${slugFor(route)}__${width}__${theme}${throttled ? '__3g' : ''}.png`;
-}
-
-async function loadPlaywright() {
-  const prefix = path.join(CACHE_ROOT, 'npm');
-  const pkgDir = path.join(prefix, 'node_modules', 'playwright');
-  mkdirSync(prefix, { recursive: true });
-  if (!existsSync(pkgDir)) {
-    console.error(`INFO: installing playwright@${PLAYWRIGHT_PIN} into ${prefix}`);
-    execFileSync('npm', ['install', '--prefix', prefix, '--no-save', '--no-audit', '--no-fund', `playwright@${PLAYWRIGHT_PIN}`], { stdio: 'inherit' });
-  }
-  const browsersPath = path.join(CACHE_ROOT, 'browsers');
-  process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath;
-  if (!existsSync(browsersPath) || !readdirSync(browsersPath).some((d) => d.startsWith('chromium'))) {
-    console.error(`INFO: installing chromium into ${browsersPath}`);
-    execFileSync('node', [path.join(pkgDir, 'cli.js'), 'install', 'chromium'], { stdio: 'inherit', env: process.env });
-  }
-  return import(pathToFileURL(path.join(pkgDir, 'index.mjs')).href);
 }
 
 const INIT_CLS = () => {

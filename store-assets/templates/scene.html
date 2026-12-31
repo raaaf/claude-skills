@@ -349,16 +349,16 @@
       // avoided since Holdstone may not have that glyph. Built via
       // createElement/textContent, never innerHTML, so this is not an XSS
       // vector.
-      function renderHyphenSafe(el, text) {
+      function renderHyphenSafe(el, text, append = (node, s) => node.appendChild(document.createTextNode(s))) {
         el.textContent = '';
         for (const part of text.split(/(\s+)/)) {
           if (part.includes('-') && part.trim() !== '') {
             const span = document.createElement('span');
             span.style.whiteSpace = 'nowrap';
-            span.textContent = part;
+            append(span, part);
             el.appendChild(span);
           } else {
-            el.appendChild(document.createTextNode(part));
+            append(el, part);
           }
         }
       }
@@ -679,17 +679,7 @@
           });
         }
         const normalizedHeadline = rawHeadline.replace(/'/g, '’');
-        headlineEl.textContent = '';
-        for (const part of normalizedHeadline.split(/(\s+)/)) {
-          if (part.includes('-') && part.trim() !== '') {
-            const span = document.createElement('span');
-            span.style.whiteSpace = 'nowrap';
-            appendApostropheSafe(span, part);
-            headlineEl.appendChild(span);
-          } else {
-            appendApostropheSafe(headlineEl, part);
-          }
-        }
+        renderHyphenSafe(headlineEl, normalizedHeadline, appendApostropheSafe);
         if (subline) sublineEl.textContent = subline.replace(/'/g, '’');
 
         // Headline overflow: shrink in 4px steps down to a 40px floor, on
