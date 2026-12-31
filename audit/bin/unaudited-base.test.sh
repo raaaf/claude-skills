@@ -72,31 +72,4 @@ init_repo "$repo"
 )
 printf 'PASS clear-removes\n'
 
-# --- Case 3: a rebased-away base is no longer an ancestor -------------------
-# /audit's consumption checks `git merge-base --is-ancestor <recorded> HEAD`
-# before trusting the recorded base; this pins that the primitive actually
-# flips once the recorded commit is rebased/reset away.
-repo="$tmpdir/non-ancestor"
-init_repo "$repo"
-(
-  cd "$repo"
-  git commit -q --allow-empty -m c1
-  git update-ref refs/remotes/origin/main "$(git rev-parse HEAD)"
-  git config branch.main.remote origin && git config branch.main.merge refs/heads/main
-  git commit -q --allow-empty -m c2
-
-  orch_unaudited_record
-  recorded=$(orch_unaudited_base)
-  git merge-base --is-ancestor "$recorded" HEAD || fail "non-ancestor: recorded base should start as an ancestor"
-
-  # Rebase the recorded base away: reset to an unrelated orphan history.
-  git checkout -q --orphan replaced
-  git commit -q --allow-empty -m "replaced history"
-
-  if git merge-base --is-ancestor "$recorded" HEAD 2>/dev/null; then
-    fail "non-ancestor: recorded base is still reported as an ancestor after history was replaced"
-  fi
-)
-printf 'PASS non-ancestor\n'
-
 printf 'All unaudited-base tests passed.\n'

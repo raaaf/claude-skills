@@ -72,7 +72,6 @@ import {
   phpFixedClockEnv,
   laravelPerfEnv,
   laravelSessionEnv,
-  pidFilePath,
   demoPasswordEnv,
   playwrightWorkers,
   computeSeedFingerprint,
@@ -292,22 +291,10 @@ test('promote: identical bytes -> target file left untouched (mtime unchanged)',
   assert.equal(before, after);
 });
 
-// --- promote: different hash -> replaced ----------------------------------
-
-test('promote: different bytes -> target file replaced', () => {
-  const root = fixture();
-  writeFile(root, 'incoming/entry__filled.png', 'new-bytes');
-  const targetPath = join(root, 'screenshots/web/area/entry/filled.png');
-  writeFile(root, 'screenshots/web/area/entry/filled.png', 'old-bytes');
-  const prevHash = require_sha256('old-bytes');
-  const { changed } = promoteFile(join(root, 'incoming/entry__filled.png'), targetPath, prevHash, { hasCompare: false });
-  assert.equal(changed, true);
-  assert.equal(readFileSync(targetPath, 'utf8'), 'new-bytes');
-});
-
 // --- promote: tolerance compare (diff_tolerance, ImageMagick compare) ------
 
-test('promote: AE within diff_tolerance -> old file kept (tolerated)', () => {
+// A promoted 1000x1000 PNG and a differing incoming one.
+function differingPairFixture() {
   const root = fixture();
   const oldBuf = fakePng(1000, 1000, 'a');
   const newBuf = fakePng(1000, 1000, 'b');
@@ -315,6 +302,11 @@ test('promote: AE within diff_tolerance -> old file kept (tolerated)', () => {
   const targetPath = join(root, 'screenshots/web/area/entry/filled.png');
   writeFile(root, 'screenshots/web/area/entry/filled.png', oldBuf);
   const prevHash = createHash('sha256').update(oldBuf).digest('hex');
+  return { root, oldBuf, newBuf, targetPath, prevHash };
+}
+
+test('promote: AE within diff_tolerance -> old file kept (tolerated)', () => {
+  const { root, oldBuf, targetPath, prevHash } = differingPairFixture();
   // 50 differing pixels of 1,000,000 = 0.005%, under the default 0.01% tolerance.
   const compareRunner = () => ({ stderr: '50' });
   const { changed, tolerated, hash } = promoteFile(
@@ -328,13 +320,7 @@ test('promote: AE within diff_tolerance -> old file kept (tolerated)', () => {
 });
 
 test('promote: AE above diff_tolerance -> target file replaced', () => {
-  const root = fixture();
-  const oldBuf = fakePng(1000, 1000, 'a');
-  const newBuf = fakePng(1000, 1000, 'b');
-  writeFile(root, 'incoming/entry__filled.png', newBuf);
-  const targetPath = join(root, 'screenshots/web/area/entry/filled.png');
-  writeFile(root, 'screenshots/web/area/entry/filled.png', oldBuf);
-  const prevHash = createHash('sha256').update(oldBuf).digest('hex');
+  const { root, newBuf, targetPath, prevHash } = differingPairFixture();
   // 5,000 of 1,000,000 pixels = 0.5%, above the default 0.01% tolerance.
   const compareRunner = () => ({ stderr: '5000' });
   const { changed, tolerated } = promoteFile(
@@ -347,13 +333,7 @@ test('promote: AE above diff_tolerance -> target file replaced', () => {
 });
 
 test('promote: ImageMagick missing -> byte-exact compare (no tolerance applied)', () => {
-  const root = fixture();
-  const oldBuf = fakePng(1000, 1000, 'a');
-  const newBuf = fakePng(1000, 1000, 'b');
-  writeFile(root, 'incoming/entry__filled.png', newBuf);
-  const targetPath = join(root, 'screenshots/web/area/entry/filled.png');
-  writeFile(root, 'screenshots/web/area/entry/filled.png', oldBuf);
-  const prevHash = createHash('sha256').update(oldBuf).digest('hex');
+  const { root, newBuf, targetPath, prevHash } = differingPairFixture();
   const compareRunner = () => {
     throw new Error('compareRunner must not be called when hasCompare is false');
   };
@@ -363,6 +343,7 @@ test('promote: ImageMagick missing -> byte-exact compare (no tolerance applied)'
   );
   assert.equal(changed, true);
   assert.equal(tolerated, false);
+  assert.equal(readFileSync(targetPath).compare(newBuf), 0);
 });
 
 test('readPngDimensions reads width/height from IHDR bytes 16-23', () => {
@@ -394,11 +375,7 @@ test('promote: persists entry fingerprint so a later plan call with no source ch
 // --- promote: per-combination PROMOTE_ENTRY line ---
 
 test('promote: PROMOTE_ENTRY carries the combo and distinguishes unchanged from tolerated', () => {
-  const root = fixture();
-  writeJson(join(root, '.screens/config.json'), { output_dir: '${PROJECT_ROOT}/screenshots', platforms: ['web'], global_sources: [] });
-  writeJson(join(root, '.screens/manifest.json'), {
-    entries: [{ id: 'entry', platform: 'web', area: 'area', view: 'entry', sources: [] }],
-  });
+  const root = boxesFixture();
   const unchangedBuf = Buffer.from('same-bytes');
   const relPath = 'web/1440x900/area/entry/filled__guest__light.png';
   writeFile(root, join('screenshots', relPath), unchangedBuf);
@@ -432,30 +409,35 @@ test('promote: known_nondeterministic entry is reported separately, not counted 
   assert.ok(lines.some((l) => l.startsWith('PROMOTE_RESULT=OK changed=0 unchanged=0 tolerated=0 removed=0 known_nondeterministic=1')), lines.join('\n'));
 });
 
-// --- drift reporting (step 1, --full only) ----------------------------------
+// One promoted PNG (`oldBuf`) with its state entry, and a differing incoming one (`newBuf`).
+function changedPngFixture(root = boxesFixture(), fingerprint = 'x') {
+  const relPath = BOX_REL;
+  const oldBuf = fakePng(1000, 1000, 'a');
+  const newBuf = fakePng(1000, 1000, 'b');
+  writeFile(root, join('screenshots', relPath), oldBuf);
+  writeJson(join(root, '.screens/state.json'), {
+    entries: { entry: { fingerprint, pngs: { [relPath]: require_sha256(oldBuf) } } },
+  });
+  writeFile(root, BOX_INCOMING, newBuf);
+  return { root, relPath, oldBuf, newBuf };
+}
 
-test('promote --full: unchanged fingerprint + changed image -> drift, old fingerprint\'s prev PNG still written', () => {
+// changedPngFixture with a source file whose fingerprint is unchanged: `promote --full` reports drift.
+function driftFixture() {
   const root = fixture();
   writeFile(root, 'view.blade.php', 'same-content');
   writeJson(join(root, '.screens/config.json'), { output_dir: '${PROJECT_ROOT}/screenshots', platforms: ['web'], global_sources: [] });
   writeJson(join(root, '.screens/manifest.json'), {
     entries: [{ id: 'entry', platform: 'web', area: 'area', view: 'entry', sources: ['view.blade.php'] }],
   });
-  const fingerprint = require_sha256('view.blade.php' + 'same-content');
-  const relPath = 'web/1440x900/area/entry/filled__guest__light.png';
+  return changedPngFixture(root, require_sha256('view.blade.php' + 'same-content'));
+}
+
+// --- drift reporting (step 1, --full only) ----------------------------------
+
+test('promote --full: unchanged fingerprint + changed image -> drift, old fingerprint\'s prev PNG still written', () => {
+  const { root, relPath, newBuf } = driftFixture();
   const targetPath = join(root, 'screenshots', relPath);
-  const oldBuf = fakePng(1000, 1000, 'a');
-  const newBuf = fakePng(1000, 1000, 'b');
-  writeFile(root, join('screenshots', relPath), oldBuf);
-  writeJson(join(root, '.screens/state.json'), {
-    entries: {
-      entry: {
-        fingerprint,
-        pngs: { [relPath]: require_sha256(oldBuf) },
-      },
-    },
-  });
-  writeFile(root, '.screens/.incoming/web/entry__filled__guest__1440x900__light.png', newBuf);
 
   const lines = cmdPromote(['--platform', 'web', '--full'], root);
 
@@ -495,19 +477,7 @@ test('promote --full: changed fingerprint + changed image -> changed, not drift'
 // --- change history: promote moves a changed/drift PNG into _history/ ----
 
 test('promote: changed verdict moves the old PNG to _history/<run-id>/, writes the new one', () => {
-  const root = fixture();
-  writeJson(join(root, '.screens/config.json'), { output_dir: '${PROJECT_ROOT}/screenshots', platforms: ['web'], global_sources: [] });
-  writeJson(join(root, '.screens/manifest.json'), {
-    entries: [{ id: 'entry', platform: 'web', area: 'area', view: 'entry', sources: [] }],
-  });
-  const relPath = 'web/1440x900/area/entry/filled__guest__light.png';
-  const oldBuf = fakePng(1000, 1000, 'a');
-  const newBuf = fakePng(1000, 1000, 'b');
-  writeFile(root, join('screenshots', relPath), oldBuf);
-  writeJson(join(root, '.screens/state.json'), {
-    entries: { entry: { fingerprint: 'x', pngs: { [relPath]: require_sha256(oldBuf) } } },
-  });
-  writeFile(root, '.screens/.incoming/web/entry__filled__guest__1440x900__light.png', newBuf);
+  const { root, relPath, oldBuf, newBuf } = changedPngFixture();
 
   const lines = cmdPromote(['--platform', 'web'], root);
   assert.ok(lines.includes('PROMOTE_ENTRY entry filled__guest__1440x900__light changed'), lines.join('\n'));
@@ -522,21 +492,7 @@ test('promote: changed verdict moves the old PNG to _history/<run-id>/, writes t
 });
 
 test('promote --full: drift verdict also moves the old PNG to _history/', () => {
-  const root = fixture();
-  writeFile(root, 'view.blade.php', 'same-content');
-  writeJson(join(root, '.screens/config.json'), { output_dir: '${PROJECT_ROOT}/screenshots', platforms: ['web'], global_sources: [] });
-  writeJson(join(root, '.screens/manifest.json'), {
-    entries: [{ id: 'entry', platform: 'web', area: 'area', view: 'entry', sources: ['view.blade.php'] }],
-  });
-  const fingerprint = require_sha256('view.blade.php' + 'same-content');
-  const relPath = 'web/1440x900/area/entry/filled__guest__light.png';
-  const oldBuf = fakePng(1000, 1000, 'a');
-  const newBuf = fakePng(1000, 1000, 'b');
-  writeFile(root, join('screenshots', relPath), oldBuf);
-  writeJson(join(root, '.screens/state.json'), {
-    entries: { entry: { fingerprint, pngs: { [relPath]: require_sha256(oldBuf) } } },
-  });
-  writeFile(root, '.screens/.incoming/web/entry__filled__guest__1440x900__light.png', newBuf);
+  const { root, relPath, oldBuf } = driftFixture();
 
   const lines = cmdPromote(['--platform', 'web', '--full'], root);
   assert.ok(lines.includes('PROMOTE_ENTRY entry filled__guest__1440x900__light drift'), lines.join('\n'));
@@ -637,19 +593,7 @@ test('enforceHistoryRetention: size cap removes oldest run folders first, never 
 // --- change history: runs.jsonl run log -----------------------------------
 
 test('promote: appends one runs.jsonl line with the expected counts and changed/new/removed detail', () => {
-  const root = fixture();
-  writeJson(join(root, '.screens/config.json'), { output_dir: '${PROJECT_ROOT}/screenshots', platforms: ['web'], global_sources: [] });
-  writeJson(join(root, '.screens/manifest.json'), {
-    entries: [{ id: 'entry', platform: 'web', area: 'area', view: 'entry', sources: [] }],
-  });
-  const relPath = 'web/1440x900/area/entry/filled__guest__light.png';
-  const oldBuf = fakePng(1000, 1000, 'a');
-  const newBuf = fakePng(1000, 1000, 'b');
-  writeFile(root, join('screenshots', relPath), oldBuf);
-  writeJson(join(root, '.screens/state.json'), {
-    entries: { entry: { fingerprint: 'x', pngs: { [relPath]: require_sha256(oldBuf) } } },
-  });
-  writeFile(root, '.screens/.incoming/web/entry__filled__guest__1440x900__light.png', newBuf);
+  const { root } = changedPngFixture();
 
   cmdPromote(['--platform', 'web'], root);
 
@@ -684,19 +628,7 @@ test('attachIndexHistory: catalog item carries its historical versions, newest f
 });
 
 test('cmdIndex: embedded data includes runs (from runs.jsonl) and per-item history', () => {
-  const root = fixture();
-  writeJson(join(root, '.screens/config.json'), { output_dir: '${PROJECT_ROOT}/screenshots', platforms: ['web'], global_sources: [] });
-  writeJson(join(root, '.screens/manifest.json'), {
-    entries: [{ id: 'entry', platform: 'web', area: 'area', view: 'entry', sources: [] }],
-  });
-  const relPath = 'web/1440x900/area/entry/filled__guest__light.png';
-  const oldBuf = fakePng(1000, 1000, 'a');
-  const newBuf = fakePng(1000, 1000, 'b');
-  writeFile(root, join('screenshots', relPath), oldBuf);
-  writeJson(join(root, '.screens/state.json'), {
-    entries: { entry: { fingerprint: 'x', pngs: { [relPath]: require_sha256(oldBuf) } } },
-  });
-  writeFile(root, '.screens/.incoming/web/entry__filled__guest__1440x900__light.png', newBuf);
+  const { root } = changedPngFixture();
   cmdPromote(['--platform', 'web'], root);
 
   cmdIndex([], root);
@@ -1056,7 +988,8 @@ test('findNewestIosRuntimeId: picks the highest dotted version among available i
 
 // --- up: seed-on-change (fingerprint unchanged + isolated DB exists -> SKIP) ---
 
-test('up: seed fingerprint unchanged from last run -> SEED=SKIP (unchanged), seed command not run', () => {
+// An isolated-DB laravel project; `seeds()` counts the seed command's runs.
+function seedFixture() {
   const root = fixture();
   writeFile(root, 'database/seeders/ScreensDemoSeeder.php', '<?php // v1');
   const config = {
@@ -1068,92 +1001,51 @@ test('up: seed fingerprint unchanged from last run -> SEED=SKIP (unchanged), see
   };
   writeJson(join(root, '.screens/config.json'), config);
   writeJson(join(root, '.screens/secrets.local.json'), { demo_password: 'existing-password' });
+  let seedCalls = 0;
+  let dbShowCalls = 0;
+  const stubRunner = (cmd, args, env) => {
+    if (cmd === 'php' && args[0] === 'artisan' && args[1] === 'db:show') {
+      dbShowCalls++;
+      // First call carries the override env (isolated db); the guard's
+      // second, no-override call resolves the real (distinct) dev db.
+      const database = (env && env.DB_DATABASE) || (dbShowCalls === 1 ? 'app_screens' : 'app');
+      return { stdout: JSON.stringify({ platform: { config: { driver: 'pgsql', database } } }), status: 0 };
+    }
+    if (cmd === 'sh' && args[1] && args[1].includes('migrate:fresh')) seedCalls++;
+    return { stdout: '', status: 0 };
+  };
+  return { root, config, stubRunner, seeds: () => seedCalls };
+}
+
+test('up: seed fingerprint unchanged from last run -> SEED=SKIP (unchanged), seed command not run', () => {
+  const { root, config, stubRunner, seeds } = seedFixture();
   const fingerprint = computeSeedFingerprint(root, config);
   writeJson(join(root, '.screens/state.json'), { seed_fingerprint: fingerprint });
 
-  let seedCalls = 0;
-  let dbShowCalls = 0;
-  const stubRunner = (cmd, args, env) => {
-    if (cmd === 'php' && args[0] === 'artisan' && args[1] === 'db:show') {
-      dbShowCalls++;
-      // First call carries the override env (isolated db); the guard's
-      // second, no-override call resolves the real (distinct) dev db.
-      const database = (env && env.DB_DATABASE) || (dbShowCalls === 1 ? 'app_screens' : 'app');
-      return { stdout: JSON.stringify({ platform: { config: { driver: 'pgsql', database } } }), status: 0 };
-    }
-    if (cmd === 'sh' && args[1] && args[1].includes('migrate:fresh')) seedCalls++;
-    return { stdout: '', status: 0 };
-  };
   const lines = cmdUp([], root, stubRunner);
   assert.ok(lines.some((l) => l === 'SEED=SKIP (unchanged)'), lines.join('\n'));
-  assert.equal(seedCalls, 0);
+  assert.equal(seeds(), 0);
 });
 
 test('up: seed fingerprint changed -> reseeds and stores the new fingerprint', () => {
-  const root = fixture();
-  writeFile(root, 'database/seeders/ScreensDemoSeeder.php', '<?php // v1');
-  const config = {
-    platforms: ['web'],
-    web: {
-      framework: 'laravel', isolated_db: 'app_screens', fixed_now: '2026-05-12T09:41:00+02:00',
-      health_url: null, seed_command: 'php artisan migrate:fresh --seed', start_command: null,
-    },
-  };
-  writeJson(join(root, '.screens/config.json'), config);
-  writeJson(join(root, '.screens/secrets.local.json'), { demo_password: 'existing-password' });
+  const { root, config, stubRunner, seeds } = seedFixture();
   writeJson(join(root, '.screens/state.json'), { seed_fingerprint: 'stale-fingerprint' });
 
-  let seedCalls = 0;
-  let dbShowCalls = 0;
-  const stubRunner = (cmd, args, env) => {
-    if (cmd === 'php' && args[0] === 'artisan' && args[1] === 'db:show') {
-      dbShowCalls++;
-      // First call carries the override env (isolated db); the guard's
-      // second, no-override call resolves the real (distinct) dev db.
-      const database = (env && env.DB_DATABASE) || (dbShowCalls === 1 ? 'app_screens' : 'app');
-      return { stdout: JSON.stringify({ platform: { config: { driver: 'pgsql', database } } }), status: 0 };
-    }
-    if (cmd === 'sh' && args[1] && args[1].includes('migrate:fresh')) seedCalls++;
-    return { stdout: '', status: 0 };
-  };
   const lines = cmdUp([], root, stubRunner);
   assert.ok(lines.some((l) => l === 'SEED=OK'), lines.join('\n'));
-  assert.equal(seedCalls, 1);
+  assert.equal(seeds(), 1);
   const state = readJson(join(root, '.screens/state.json'), {});
   assert.equal(state.seed_fingerprint, computeSeedFingerprint(root, config));
 });
 
 test('up: --full forces reseed even when the fingerprint is unchanged', () => {
-  const root = fixture();
-  writeFile(root, 'database/seeders/ScreensDemoSeeder.php', '<?php // v1');
-  const config = {
-    platforms: ['web'],
-    web: {
-      framework: 'laravel', isolated_db: 'app_screens', fixed_now: '2026-05-12T09:41:00+02:00',
-      health_url: null, seed_command: 'php artisan migrate:fresh --seed', start_command: null,
-    },
-  };
-  writeJson(join(root, '.screens/config.json'), config);
-  writeJson(join(root, '.screens/secrets.local.json'), { demo_password: 'existing-password' });
+  const { root, config, stubRunner, seeds } = seedFixture();
   const fingerprint = computeSeedFingerprint(root, config);
   writeJson(join(root, '.screens/state.json'), { seed_fingerprint: fingerprint });
 
-  let seedCalls = 0;
-  let dbShowCalls = 0;
-  const stubRunner = (cmd, args, env) => {
-    if (cmd === 'php' && args[0] === 'artisan' && args[1] === 'db:show') {
-      dbShowCalls++;
-      // First call carries the override env (isolated db); the guard's
-      // second, no-override call resolves the real (distinct) dev db.
-      const database = (env && env.DB_DATABASE) || (dbShowCalls === 1 ? 'app_screens' : 'app');
-      return { stdout: JSON.stringify({ platform: { config: { driver: 'pgsql', database } } }), status: 0 };
-    }
-    if (cmd === 'sh' && args[1] && args[1].includes('migrate:fresh')) seedCalls++;
-    return { stdout: '', status: 0 };
-  };
   const lines = cmdUp(['--full'], root, stubRunner);
   assert.ok(lines.some((l) => l === 'SEED=OK'), lines.join('\n'));
-  assert.equal(seedCalls, 1);
+  assert.equal(seeds(), 1);
 });
 
 // --- laravelPerfEnv: PHP_CLI_SERVER_WORKERS + APP_DEBUG=false on laravel ----
@@ -1176,22 +1068,6 @@ test('laravelSessionEnv: laravel framework -> SESSION_SECURE_COOKIE=false, SESSI
 
 test('laravelSessionEnv: non-laravel framework -> {} (inert)', () => {
   assert.deepEqual(laravelSessionEnv({ framework: 'astro' }), {});
-});
-
-test('up: default env composition order lets config.web.env override SESSION_SECURE_COOKIE and SESSION_EXPIRE_ON_CLOSE', () => {
-  // Same merge order as cmdUp's `runEnv` composition (sessionEnv first,
-  // platformConfig.env after): a project's own value wins over the default.
-  const platformConfig = {
-    framework: 'laravel',
-    env: { SESSION_SECURE_COOKIE: 'true', SESSION_EXPIRE_ON_CLOSE: 'false' },
-  };
-  const runEnv = { ...laravelSessionEnv(platformConfig), ...platformConfig.env };
-  assert.equal(runEnv.SESSION_SECURE_COOKIE, 'true');
-  assert.equal(runEnv.SESSION_EXPIRE_ON_CLOSE, 'false');
-  const noOverride = { framework: 'laravel', env: {} };
-  const defaultEnv = { ...laravelSessionEnv(noOverride), ...noOverride.env };
-  assert.equal(defaultEnv.SESSION_SECURE_COOKIE, 'false');
-  assert.equal(defaultEnv.SESSION_EXPIRE_ON_CLOSE, 'true');
 });
 
 // --- up: lock present -> FAIL ----------------------------------------------
@@ -1882,15 +1758,17 @@ test('waitForAndroidBoot: never reports 1 within the timeout -> false', () => {
 
 // --- androidDeviceSetup: full composition -----------------------------------
 
-function androidFixtureSdk(root) {
+function androidFixtureSdk(root, { cmdlineTools = true, systemImage = true } = {}) {
   const sdkRoot = join(root, 'sdk');
   mkdirSync(join(sdkRoot, 'platform-tools'), { recursive: true });
   writeFileSync(join(sdkRoot, 'platform-tools/adb'), '');
   mkdirSync(join(sdkRoot, 'emulator'), { recursive: true });
   writeFileSync(join(sdkRoot, 'emulator/emulator'), '');
-  mkdirSync(join(sdkRoot, 'cmdline-tools/latest/bin'), { recursive: true });
-  writeFileSync(join(sdkRoot, 'cmdline-tools/latest/bin/avdmanager'), '');
-  mkdirSync(join(sdkRoot, 'system-images/android-37/google_apis_playstore_ps16k/arm64-v8a'), { recursive: true });
+  if (cmdlineTools) {
+    mkdirSync(join(sdkRoot, 'cmdline-tools/latest/bin'), { recursive: true });
+    writeFileSync(join(sdkRoot, 'cmdline-tools/latest/bin/avdmanager'), '');
+  }
+  if (systemImage) mkdirSync(join(sdkRoot, 'system-images/android-37/google_apis_playstore_ps16k/arm64-v8a'), { recursive: true });
   return sdkRoot;
 }
 
@@ -1985,14 +1863,9 @@ test('androidDeviceSetup: missing avdmanager -> SKIP with install hint, no creat
 
 test('androidDeviceSetup: avdmanager only on PATH (brew-only cmdline-tools, no sdkRoot/cmdline-tools) -> invoked as a bare command, not the nonexistent sdkRoot path', () => {
   const root = fixture();
-  const sdkRoot = join(root, 'sdk');
-  mkdirSync(join(sdkRoot, 'platform-tools'), { recursive: true });
-  writeFileSync(join(sdkRoot, 'platform-tools/adb'), '');
-  mkdirSync(join(sdkRoot, 'emulator'), { recursive: true });
-  writeFileSync(join(sdkRoot, 'emulator/emulator'), '');
-  mkdirSync(join(sdkRoot, 'system-images/android-37/google_apis_playstore_ps16k/arm64-v8a'), { recursive: true });
   // no cmdline-tools dir under sdkRoot on purpose -- brew installed
   // avdmanager into its own keg, only reachable via PATH.
+  const sdkRoot = androidFixtureSdk(root, { cmdlineTools: false });
   process.env.ANDROID_HOME = sdkRoot;
   try {
     const hash = repoHash(root);
@@ -2015,14 +1888,7 @@ test('androidDeviceSetup: avdmanager only on PATH (brew-only cmdline-tools, no s
 
 test('androidDeviceSetup: no installed system image -> SKIP with the install command, never downloads', () => {
   const root = fixture();
-  const sdkRoot = join(root, 'sdk');
-  mkdirSync(join(sdkRoot, 'platform-tools'), { recursive: true });
-  writeFileSync(join(sdkRoot, 'platform-tools/adb'), '');
-  mkdirSync(join(sdkRoot, 'emulator'), { recursive: true });
-  writeFileSync(join(sdkRoot, 'emulator/emulator'), '');
-  mkdirSync(join(sdkRoot, 'cmdline-tools/latest/bin'), { recursive: true });
-  writeFileSync(join(sdkRoot, 'cmdline-tools/latest/bin/avdmanager'), '');
-  // no system-images written on purpose
+  const sdkRoot = androidFixtureSdk(root, { systemImage: false });
   process.env.ANDROID_HOME = sdkRoot;
   try {
     const runner = (cmd, args) => {
@@ -2134,12 +2000,6 @@ test('cmdDown --platform web: falls back to killing a lingering port listener un
     process.kill = originalKill;
   }
   assert.ok(killed.some(([pid, sig]) => pid === 999 && sig === 'SIGTERM'));
-});
-
-// --- pidFilePath: .screens/.run/<platform>.pid ------------------------------
-
-test('pidFilePath: .screens/.run/<platform>.pid', () => {
-  assert.equal(pidFilePath('/root', 'web'), join('/root', '.screens/.run', 'web.pid'));
 });
 
 test('cmdDown --platform web: kills the process recorded at the new pidfile location, removes it', () => {
@@ -2847,10 +2707,8 @@ test('iosDriverCommand: ${PROJECT_ROOT} in ios.project and ios.workspace is expa
 
 // --- box sidecars (`<png>.boxes.json`) travel with their PNG ------------------
 
-const sha256Of = (buf) => createHash('sha256').update(buf).digest('hex');
-
 function writeSidecar(root, pngRel, buf, extra = {}) {
-  writeFile(root, `${pngRel}.boxes.json`, JSON.stringify({ v: 1, pngSha256: sha256Of(buf), components: [], chrome: [], ...extra }));
+  writeFile(root, `${pngRel}.boxes.json`, JSON.stringify({ v: 1, pngSha256: require_sha256(buf), components: [], chrome: [], ...extra }));
 }
 
 function boxesFixture() {
@@ -2919,7 +2777,7 @@ test('promoteFile: tolerated PNG keeps its old sidecar and the new one is discar
   writeFile(root, 'screenshots/filled.png', oldBuf);
   writeSidecar(root, 'screenshots/filled.png', oldBuf, { marker: 'old' });
   const { tolerated } = promoteFile(
-    join(root, 'incoming/entry__filled.png'), join(root, 'screenshots/filled.png'), sha256Of(oldBuf),
+    join(root, 'incoming/entry__filled.png'), join(root, 'screenshots/filled.png'), require_sha256(oldBuf),
     { hasCompare: true, compareRunner: () => ({ stderr: '50' }) },
   );
   assert.equal(tolerated, true);
@@ -2935,11 +2793,11 @@ test('promoteFile: tolerated PNG without an old sidecar adopts the incoming PNG 
   writeSidecar(root, 'incoming/entry__filled.png', newBuf, { marker: 'new' });
   writeFile(root, 'screenshots/filled.png', oldBuf);
   const result = promoteFile(
-    join(root, 'incoming/entry__filled.png'), join(root, 'screenshots/filled.png'), sha256Of(oldBuf),
+    join(root, 'incoming/entry__filled.png'), join(root, 'screenshots/filled.png'), require_sha256(oldBuf),
     { hasCompare: true, compareRunner: () => ({ stderr: '50' }) },
   );
   assert.equal(result.changed, false);
-  assert.equal(result.hash, sha256Of(newBuf), 'state records the adopted bytes');
+  assert.equal(result.hash, require_sha256(newBuf), 'state records the adopted bytes');
   assert.ok(readFileSync(join(root, 'screenshots/filled.png')).equals(newBuf));
   assert.equal(readBoxes(join(root, 'screenshots/filled.png')).marker, 'new');
   assert.ok(!existsSync(join(root, 'incoming/entry__filled.png.boxes.json')));

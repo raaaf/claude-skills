@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared test-run infrastructure, sourced (never executed) by test-lock.sh, test-gate.sh, test-status.sh,
+# Shared test-run infrastructure, sourced (never executed) by test-lock.sh, test-status.sh,
 # mutate.sh, ~/.local/bin/deploy and the xcodebuild shim. All functions carry the prefix `tr_` (public)
 # or `_tr_` (internal) because the shim already defines `cleanup`, `field` and `nap`.
 # Plan: docs/plans/2026-10-13-test-infra-parallel.md. bash 3.2 compatible, no jq.
@@ -13,7 +13,7 @@
 #                         line on stderr so a background run can be followed with the Monitor tool
 # $STATE = $TESTRUN_STATE_DIR, else $TEST_GATE_STATE_DIR, else ~/.local/state/claude.
 #
-# Layers: the outermost layer (deploy, test-lock, test-gate or the shim) admits the run and exports
+# Layers: the outermost layer (deploy, test-lock or the shim) admits the run and exports
 # TESTRUN_ID; inner layers see a live ticket for that id and only refresh progress_at.
 # Emergency switch: TESTRUN_DISABLE=1 turns every function into a no-op / plain pass-through, and the
 # callers fall back to their pre-lib behaviour.
@@ -564,16 +564,6 @@ tr_release() {
   return 0
 }
 
-# tr_release_pid <pid>: release the run whose owner is <pid> (test-gate.sh slot-release)
-tr_release_pid() {
-  local id f
-  for id in $(_tr_live_ids); do
-    f=$(_tr_ticket "$id")
-    [ "$(_tr_field pid "$f")" = "$1" ] && tr_release "$id"
-  done
-  return 0
-}
-
 # Signals during the admission wait: leave no ticket behind. tr_exec replaces this handler while a
 # child runs (it forwards the signal to the child's group instead).
 _TR_CHILD_PGID=""; _TR_SIG=0
@@ -1003,16 +993,13 @@ tr_cache_put() {
 # $STATE/test-dbs.list holds one exact database name per line. Cleanup drops only listed names plus
 # their paratest workers <name>_test_<N>, matched by an exact regex, never by LIKE.
 
-# tr_db_drop_listed <toplevel>: DROP the worktree's listed databases and their workers, unlist them
-tr_db_drop_listed() {
+# tr_worktree_cleanup <toplevel>: at the end of a worktree. DROPs its listed test databases and their
+# workers, unlists them. The per-project simulator (<project>-test) is shared by all worktrees and stays.
+tr_worktree_cleanup() {
   local db
   for db in $(_tr_dbs_of "$1"); do tr_db_drop_name "$db"; done
   return 0
 }
-
-# tr_worktree_cleanup <toplevel>: at the end of a worktree. Drops its test databases. The per-project
-# simulator (<project>-test) is shared by all worktrees of the project and stays.
-tr_worktree_cleanup() { tr_db_drop_listed "$1"; }
 
 # tr_calls_xcodebuild <word...>: any word mentions xcodebuild, or is a script file (<= 256 KB) that does
 tr_calls_xcodebuild() {

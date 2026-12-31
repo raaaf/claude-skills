@@ -31,7 +31,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-const PLAYWRIGHT_PIN = '1.63.0'; // keep equal to store-assets/bin/render.mjs
+const PLAYWRIGHT_PIN = '1.63.0'; // also used by field-test and store-assets via loadPlaywright
 const CACHE_ROOT = path.join(os.homedir(), '.cache', 'store-assets');
 const SHOTS = [
   { name: '375-light', width: 375, height: 812, scheme: 'light' },

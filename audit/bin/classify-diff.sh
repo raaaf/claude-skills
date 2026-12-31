@@ -29,66 +29,16 @@
 # over-auditing prose is merely annoying.
 set -euo pipefail
 
-# --paths: classify a path list read from stdin (one per line) instead of the
-# current diff. Used by /ship's audit gate and the push hook to decide whether
-# the delta between the tree the marker certified and the tree being pushed is
+# Classifies a path list read from stdin (one per line), requested with --paths. Used by
+# /audit's prose gate, /ship's audit gate and the push hook to decide whether a delta is
 # prose-only (2026-09-16): the same EXEC/CONF/TPL/YAML definition, one place.
-PATHS_MODE=0
-[ "${1:-}" = "--paths" ] && PATHS_MODE=1
-
-cd "$(git rev-parse --show-toplevel 2>/dev/null || echo .)" 2>/dev/null || {
+if [ "${1:-}" != "--paths" ]; then
   printf 'DIFF_CLASS=%q\n' code
-  printf 'DIFF_CLASS_REASON=%q\n' "not a git repository, failing open"
+  printf 'DIFF_CLASS_REASON=%q\n' "usage: classify-diff.sh --paths < path-list, failing open"
   exit 0
-}
-
-# Same scope the audit itself uses: unstaged + staged + untracked, plus commits
-# not yet on the remote.
-#
-# `@{u}` only resolves on a branch that HAS an upstream. A fresh local branch
-# has none, so `@{u}..HEAD` fails, the `|| true` swallows it, and the commits
-# vanish from the classification. On 2026-08-13 that turned a 46-file Swift
-# commit on a just-created branch into DIFF_CLASS=prose, because the only thing
-# left to look at was nine markdown files in the working tree. A prose verdict
-# cuts the audit to one round with no Minor fixes, so the misclassification
-# silently guts the run. Fall back to the default branch when there is no
-# upstream: that is the base `collect-scope.sh` uses anyway.
-# Every git call here is `|| true`-guarded: the script runs under `set -e`, and
-# a bare `VAR=$(git ...)` that fails aborts it silently, which is the exact
-# failure mode this block exists to remove.
-# AUDIT_BASE_REF override: same escape hatch as lib-git-base.sh's
-# resolve_base_ref(). A caller that already substituted the diff base takes
-# precedence over this script's own upstream/default-branch derivation, so
-# the two never disagree on what "the base" is. Falls through when unset,
-# empty, or invalid.
-if [ -n "${AUDIT_BASE_REF:-}" ] && git rev-parse --verify "$AUDIT_BASE_REF" >/dev/null 2>&1; then
-  COMMIT_RANGE="${AUDIT_BASE_REF}..HEAD"
-else
-  UPSTREAM_RANGE=$(git rev-parse --abbrev-ref '@{u}' 2>/dev/null || true)
-  if [ -n "$UPSTREAM_RANGE" ]; then
-    COMMIT_RANGE="@{u}..HEAD"
-  else
-    DEFAULT_BRANCH=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)
-    [ -n "$DEFAULT_BRANCH" ] || DEFAULT_BRANCH=$(git config --get init.defaultBranch 2>/dev/null || true)
-    [ -n "$DEFAULT_BRANCH" ] || DEFAULT_BRANCH=main
-    if git rev-parse --verify --quiet "origin/$DEFAULT_BRANCH" >/dev/null 2>&1; then
-      COMMIT_RANGE="origin/$DEFAULT_BRANCH..HEAD"
-    else
-      COMMIT_RANGE="$DEFAULT_BRANCH..HEAD"
-    fi
-  fi
 fi
 
-if [ "$PATHS_MODE" -eq 1 ]; then
-  FILES=$(sed 's/^"//; s/"$//' | sort -u | grep -v '^$' || true)
-else
-FILES=$(
-  {
-    git status --porcelain 2>/dev/null | sed 's/^...//; s/^.* -> //'
-    git diff --name-only "$COMMIT_RANGE" 2>/dev/null || true
-  } | sed 's/^"//; s/"$//' | sort -u | grep -v '^$' || true
-)
-fi
+FILES=$(sed 's/^"//; s/"$//' | sort -u | grep -v '^$' || true)
 
 if [ -z "$FILES" ]; then
   printf 'DIFF_CLASS=%q\n' prose

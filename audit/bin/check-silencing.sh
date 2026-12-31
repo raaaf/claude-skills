@@ -33,8 +33,7 @@
 # Output: one line per hit, `SILENCING_HIT <file>:<line> <kind>: <detail>`,
 # then exactly one `SILENCING_RESULT=OK|HITS (N)|SKIP (reason)` line.
 #
-# The diff base is derived exactly as in classify-diff.sh (AUDIT_BASE_REF, then
-# upstream, then the default branch) and the working tree is included, so an
+# The diff base is AUDIT_BASE_REF, then upstream, then the default branch, and the working tree is included, so an
 # uncommitted suppression is caught too.
 #
 # bash 3.2 compatible (no declare -A, no readarray). BSD-safe: no grep -P, no
@@ -49,7 +48,7 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
   exit 0
 fi
 
-# Same base derivation as classify-diff.sh, same escape hatch, same guards:
+# AUDIT_BASE_REF is the same escape hatch as in lib-git-base.sh. Guarded calls:
 # under `set -e` a bare assignment from a failing git call aborts the script.
 if [ -n "${AUDIT_BASE_REF:-}" ] && git rev-parse --verify "$AUDIT_BASE_REF" >/dev/null 2>&1; then
   COMMIT_RANGE="${AUDIT_BASE_REF}..HEAD"

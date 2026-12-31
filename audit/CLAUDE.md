@@ -25,7 +25,7 @@ Other decisions:
 
 | Command | Purpose |
 |---|---|
-| `bash audit/bin/collect-scope.sh` | `BASE_REF` plus the `---FILES---`, `---FRONTEND---`, `---TRANSLATIONS---`, `---DIFF---` sections |
+| `bash audit/bin/collect-scope.sh` | `BASE_REF` plus the `---FILES---` section |
 | `bash audit/bin/pre-checks.sh` | Secret scan, lockfile drift, binary artifacts |
 | `bash audit/bin/check-i18n-keys.sh [root]` | Deterministic i18n key-set diff across locales |
 | `bash audit/bin/check-outdated.sh [root] [--security-only]` | Dependency vulnerabilities (push-blocking) and outdated majors (Minor) |
@@ -34,7 +34,7 @@ Other decisions:
 | `bash audit/bin/check-token-contrast.sh [root] [--tokens FILE] [--all]` | WCAG contrast check for SwiftUI design tokens |
 | `bash audit/bin/check-docs-claims.sh [root]` | CLAUDE.md/README.md/`*/SKILL.md` claims verified against disk |
 | `bash audit/bin/check-fresh-shell.sh [root]` | Bash blocks calling `orch_*` without sourcing the lib, or reading an unset state variable (`FRESH_SHELL_RESULT=OK\|HITS (N)\|SKIP`); scans `*/SKILL.md` and `*/references/*.md` |
-| `bash audit/bin/classify-diff.sh [--paths]` | `DIFF_CLASS=prose\|code` |
+| `bash audit/bin/classify-diff.sh --paths` | `DIFF_CLASS=prose\|code` |
 | `bash audit/bin/run-cost.sh <projects-dir> <session-id> [--since <epoch>] [--json]` \| `--latest <projects-dir>` \| `--window <projects-root> <since-epoch>` | Sums agents/turns/tokens of a session plus `subagents/*.jsonl` against a fixed price table (checked 2026-10-03 against `/usage`). `orch_usage_report` combines it with the week since the reset in `~/.claude/usage-limits.conf` (defaults Thu 12:00 Europe/Berlin, 2600 USD); 1 % of the week is about 26 USD API value, the percentage is a local estimate, `/usage` is exact. The week sum comes from a cache (`~/.local/state/claude/usage-week.cache`, refreshed in the background when older than 15 minutes), so the first report of a week prints `n/a`; the cost runs under `ORCH_USAGE_TIMEOUT` (default 20 s) and prints `n/a` when it times out, and the cost is saved to the state as `AUDIT_COST_USD` for the run-log line |
 
 Test commands and the worktree, oracle-lock and mutate tooling rows (`audit/bin/*.test.sh`, `worktree-*.sh`, `oracle-lock.sh`, `mutate.sh`): `audit/bin/CLAUDE.md`. Hook test (`audit/hooks/block-unsafe-push.test.sh`): `audit/hooks/CLAUDE.md`.
@@ -58,7 +58,6 @@ Every test is a single script; there is no wrapper that runs all of them.
 - **Review worktree helpers by name only.** `hooks/block-worktree-wide-git.sh` denies the forced worktree-remove git command whenever it appears in a Bash call (it also blocks a heredoc that merely contains it); use `orch_review_worktree_create`/`orch_review_worktree_remove`.
 - **The prose gate is the audit's stopping rule.** Fixing what an audit finds in prose creates the next diff that deserves an audit, a loop with no exit (2026-08-05). `classify-diff.sh` emits `DIFF_CLASS`; a `prose` diff runs the deterministic checks only. `references/prose-gate.md`.
 - **The finding-line format of the chat report is a contract.** `- [Severity][source] file:line: description` on one physical line (SKILL.md Phase 5, "Report format"); humans grep it.
-- **"Which files are frontend?" has one definition, `FRONTEND_EXT_RE` in `lib-git-base.sh`.** `collect-scope.sh` reads it with an inline literal fallback so a missing lib does not collapse to "nothing is frontend".
 - **`TEST_COMMAND` is a repo-supplied command string** (`.claude/ship.md` `test-command:`, else the manifest's own). Every test run, also a hand-assembled `xcodebuild test`, goes through `test-lock.sh`; two concurrent runs on one simulator kill each other ("Early unexpected exit, operation never finished bootstrapping"). Full-suite runs use `--cached` (cache, admission, stall watchdog; `lib-testrun.sh` header documents state, env and layers). `test-status` shows what runs; the xcodebuild shim (`skills-personal/bin/shims/xcodebuild`) admits `xcode` runs (2 at once, `-jobs` 6/3).
 - **`mutate.sh` reports `SKIP no-mutations` in a worktree whose `vendor/` is a symlink to the main project.** Pest then resolves the class to the main project's file and prints `No mutations created`; nothing was tested. Run the mutation step from the main checkout, or give the worktree its own `vendor/`. A runner that dies without a summary (e.g. a Browser test needing Playwright) is `ERROR`, never `OK`; `Browser/` test directories are excluded from discovery. Both routes (`--class` for classes, `--path` for an enum) need the worktree's own `vendor/`.
 - **`laravel/pao` rewrites Pest's output as one json line inside an agent session** (`AI_AGENT`, `CLAUDECODE`), so `mutate.sh` sets `PAO_DISABLE=1` on the Pest call and `parse_pest` also unwraps the json `raw` array; pinned by `audit/bin/mutate.test.sh` (`pest-mutate-service-pao.log`).

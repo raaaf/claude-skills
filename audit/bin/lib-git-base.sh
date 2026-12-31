@@ -108,12 +108,6 @@ audit_store_root() {
   esac
 }
 
-# Canonical "is this a frontend file" extension pattern (grep -E form), defined once.
-# Used by collect-scope.sh (which files land in the FRONTEND scope list). Swift/Kotlin/Dart
-# count as frontend on purpose: native projects have UI files too (see PLATFORM in
-# detect-framework.sh).
-FRONTEND_EXT_RE='\.(blade\.php|html?|vue|tsx?|jsx?|css|scss|sass|less|styl|svelte|astro|swift|kt|kts|dart|xml|storyboard|xib)$'
-
 # Dependency, build and tooling directories that no audit check should walk
 # into (grep -E form, matches a path segment). Consumers that use `find`
 # translate this into their own -prune arguments.

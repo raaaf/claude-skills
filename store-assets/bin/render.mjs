@@ -20,6 +20,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { reviewedHash, parseArgs, fontFormat, pickIphoneColor, outputRoot, FRAMELESS_FORMATS, sourceKeyFor, framelessPart, framelessOverrides, hasPhoneSource, sceneFormats, formatScenes } from './lib.mjs';
+import { loadPlaywright } from '../../screens/bin/ui-shots.mjs';
 
 const SKILL_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const STORE_SPECS_PATH = path.join(SKILL_DIR, 'references', 'store-specs.md');
@@ -41,9 +42,6 @@ const DEVICE_BY_FORMAT = {
   'ios-ipad-13-landscape': 'ipad-landscape',
   mac: 'mac',
 };
-// Formats with the optional `width_pct` / `top_pct` device overrides.
-const IPAD_FORMATS = Object.keys(FRAMELESS_FORMATS);
-
 // Ranges for the optional iPad overrides (`format_options.<id>.width_pct` /
 // `top_pct`, scene `ipad_width_pct` / `ipad_top_pct`).
 const IPAD_WIDTH_PCT_RANGE = [40, 100];
@@ -172,7 +170,7 @@ function preflight(projectRoot, config, devicesSpec) {
   for (const [formatId, opts] of Object.entries(config.format_options ?? {})) {
     for (const [key, range] of [['width_pct', IPAD_WIDTH_PCT_RANGE], ['top_pct', formatId === 'mac' ? MAC_TOP_PCT_RANGE : IPAD_TOP_PCT_RANGE]]) {
       if (!(key in (opts ?? {}))) continue;
-      if (!IPAD_FORMATS.includes(formatId)) problems.push(`format_options.${formatId}.${key} only applies to frameless formats (iPad, mac)`);
+      if (!Object.hasOwn(FRAMELESS_FORMATS, formatId)) problems.push(`format_options.${formatId}.${key} only applies to frameless formats (iPad, mac)`);
       else checkRange(`format_options.${formatId}.${key}`, opts[key], range);
     }
   }
@@ -270,34 +268,16 @@ function preflight(projectRoot, config, devicesSpec) {
   }
 }
 
-const PLAYWRIGHT_PIN = '1.63.0'; // references/store-specs.md "Pinned tool versions"
-const CACHE_ROOT = path.join(os.homedir(), '.cache', 'store-assets');
-
-// Project's own playwright wins. Otherwise the pinned version is installed
-// once into a private prefix under ~/.cache/store-assets/npm (never the
-// project's or the skill's node_modules) and its Chromium into
-// ~/.cache/store-assets/browsers, only when not already cached.
+// Project's own playwright wins. Otherwise the pinned fallback from
+// screens/bin/ui-shots.mjs (private cache under ~/.cache/store-assets, never
+// the project's or the skill's node_modules).
 async function resolvePlaywright(projectRoot) {
   const projectPkg = path.join(projectRoot, 'node_modules', 'playwright');
   if (existsSync(projectPkg)) return import(pathToFileURL(path.join(projectPkg, 'index.mjs')).href);
   const testPkg = path.join(projectRoot, 'node_modules', '@playwright/test');
   if (existsSync(testPkg)) return import(pathToFileURL(path.join(testPkg, 'index.mjs')).href);
 
-  const prefix = path.join(CACHE_ROOT, 'npm');
-  const pkgDir = path.join(prefix, 'node_modules', 'playwright');
-  mkdirSync(prefix, { recursive: true });
-  if (!existsSync(pkgDir)) {
-    console.error(`INFO: installing playwright@${PLAYWRIGHT_PIN} into ${prefix}`);
-    execFileSync('npm', ['install', '--prefix', prefix, '--no-save', '--no-audit', '--no-fund', `playwright@${PLAYWRIGHT_PIN}`], { stdio: 'inherit' });
-  }
-  const browsersPath = path.join(CACHE_ROOT, 'browsers');
-  process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath;
-  const hasChromium = existsSync(browsersPath) && readdirSync(browsersPath).some((d) => d.startsWith('chromium'));
-  if (!hasChromium) {
-    console.error(`INFO: installing chromium into ${browsersPath}`);
-    execFileSync('node', [path.join(pkgDir, 'cli.js'), 'install', 'chromium'], { stdio: 'inherit', env: process.env });
-  }
-  return import(pathToFileURL(path.join(pkgDir, 'index.mjs')).href);
+  return loadPlaywright();
 }
 
 function buildPhoneSpec({ projectRoot, devicesSpec, deviceKind, part, locale, iosColor }) {

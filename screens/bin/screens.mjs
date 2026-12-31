@@ -1875,8 +1875,7 @@ function moveRemovedEntries(root, manifestIds, state, dateStr = todayStr(), onMo
 
 // UTC `YYYY-MM-DD_HHMMSS`, one per `promote` invocation (spec item 1).
 function runIdFor(date = new Date()) {
-  const p2 = (n) => String(n).padStart(2, '0');
-  return `${date.getUTCFullYear()}-${p2(date.getUTCMonth() + 1)}-${p2(date.getUTCDate())}_${p2(date.getUTCHours())}${p2(date.getUTCMinutes())}${p2(date.getUTCSeconds())}`;
+  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}_${pad2(date.getUTCHours())}${pad2(date.getUTCMinutes())}${pad2(date.getUTCSeconds())}`;
 }
 
 function historyRunIds(outputRoot) {
@@ -2223,24 +2222,16 @@ function marketingNeedsRender(prevRecord, sourceHash, headlineText, reviewed) {
 // picks a background swatch, never a value the app itself renders.
 function resolveMarketingBackground(root) {
   const NEUTRAL = '#f5f5f7';
-  const designPath = join(root, 'DESIGN.md');
-  if (!existsSync(designPath)) return NEUTRAL;
-  const designText = readFileSync(designPath, 'utf8');
-  const fileMatch = /\b([\w./-]+\.(?:css|scss|json|ts|js))\b/.exec(designText);
-  if (!fileMatch) return NEUTRAL;
-  const tokenPath = join(root, fileMatch[1]);
-  if (!existsSync(tokenPath)) return NEUTRAL;
-  const tokenText = readFileSync(tokenPath, 'utf8');
+  const tokenText = readMarketingTokenText(root);
+  if (tokenText === null) return NEUTRAL;
   const colorMatch = /--(?:[\w-]*)background[\w-]*\s*:\s*(#[0-9a-fA-F]{3,8})/i.exec(tokenText)
     || /"[\w-]*background[\w-]*"\s*:\s*"(#[0-9a-fA-F]{3,8})"/i.exec(tokenText)
     || /(#[0-9a-fA-F]{6}\b)/.exec(tokenText);
   return colorMatch ? colorMatch[1] : NEUTRAL;
 }
 
-// Shared by `resolveMarketingGradient`/`resolveMarketingFont` below: the
-// DESIGN.md-named token file's raw text, or null when DESIGN.md or the
-// file it names is missing (same resolution `resolveMarketingBackground`
-// does, extracted once instead of duplicated a second time).
+// Shared by `resolveMarketingBackground`/`Gradient`/`Font`: the DESIGN.md-named
+// token file's raw text, or null when DESIGN.md or the file it names is missing.
 function readMarketingTokenText(root) {
   const designPath = join(root, 'DESIGN.md');
   if (!existsSync(designPath)) return null;
@@ -2309,24 +2300,10 @@ function resolveMarketingFont(root) {
   );
   const family = familyMatch ? familyMatch[1].trim() : 'system-ui';
 
-  const files = [];
-  for (const dir of ['public/fonts', 'resources/fonts']) {
-    const abs = join(root, dir);
-    if (!existsSync(abs)) continue;
-    (function walk(d) {
-      let entries;
-      try {
-        entries = readdirSync(d, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const entry of entries) {
-        const full = join(d, entry.name);
-        if (entry.isDirectory()) walk(full);
-        else if (/\.woff2?$/i.test(entry.name)) files.push(full);
-      }
-    })(abs);
-  }
+  const files = ['public/fonts', 'resources/fonts']
+    .flatMap((dir) => listDirFiles(root, dir))
+    .filter((f) => /\.woff2?$/i.test(f))
+    .map((f) => join(root, f));
   return {
     family,
     regularPath: files.find((f) => /regular/i.test(f)) || null,
@@ -2339,23 +2316,8 @@ function resolveMarketingFont(root) {
 // heuristic on purpose (same class as the font/gradient resolvers above):
 // this only ever picks a candidate asset, never generates one.
 function resolveMarketingLogo(root) {
-  const publicDir = join(root, 'public');
-  if (!existsSync(publicDir)) return null;
-  const matches = [];
-  (function walk(d) {
-    let entries;
-    try {
-      entries = readdirSync(d, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const full = join(d, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (/logo/i.test(entry.name) && /\.svg$/i.test(entry.name)) matches.push(full);
-    }
-  })(publicDir);
-  return matches[0] || null;
+  const logo = listDirFiles(root, 'public').find((f) => /logo/i.test(basename(f)) && /\.svg$/i.test(f));
+  return logo ? join(root, logo) : null;
 }
 
 // 2x marketing source set (config's "marketing.source_scale", default 2):
@@ -3230,7 +3192,6 @@ export {
   phpFixedClockEnv,
   laravelPerfEnv,
   laravelSessionEnv,
-  pidFilePath,
   androidAppUrlEnv,
   playwrightWorkers,
   computeSeedFingerprint,
